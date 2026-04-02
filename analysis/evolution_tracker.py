@@ -1,6 +1,6 @@
 """
 Evolution Tracker Module
-Tracks topic evolution over time and generates insights
+Tracks topic evolution over time and provides recommendations
 """
 
 from typing import List, Dict, Optional
@@ -8,7 +8,7 @@ from collections import defaultdict
 
 
 class EvolutionTracker:
-    """Tracks topic evolution over time and generates insights."""
+    """Tracks topic evolution over time and provides recommendations."""
 
     def __init__(self, trend_threshold: float = 0.2):
         """
@@ -95,102 +95,6 @@ class EvolutionTracker:
             "stable": stable,
             "trending_direction": trending_direction,
         }
-
-    def generate_topic_insights(
-        self, topics: List[Dict], claims: List[Dict] = None
-    ) -> List[Dict]:
-        """
-        Generate evidence-backed insights for topics.
-
-        Args:
-            topics: List of frontier topics
-            claims: Optional list of claims to extract insights from
-
-        Returns:
-            List of insight dicts:
-            - topic: the topic name
-            - insight: string insight about this topic
-            - evidence: list of evidence doc_ids or claim_ids
-            - significance: high/medium/low
-        """
-        insights: List[Dict] = []
-
-        if not topics:
-            return insights
-
-        # Sort topics by signal score
-        sorted_topics = sorted(topics, key=lambda x: x.get("signal_score", 0.0), reverse=True)
-
-        # Group claims by subject if claims provided
-        claims_by_subject: Dict[str, List[Dict]] = defaultdict(list)
-        if claims:
-            for claim in claims:
-                subject = claim.get("subject", "").lower()
-                if subject:
-                    claims_by_subject[subject].append(claim)
-
-        for topic in sorted_topics[:10]:  # Top 10 topics
-            topic_name = topic["topic"]
-            signal_score = topic.get("signal_score", 0.0)
-            evidence_docs = topic.get("evidence_docs", [])
-            evidence_count = topic.get("evidence_count", 0)
-
-            # Determine significance
-            if signal_score > 2.0:
-                significance = "high"
-            elif signal_score > 1.0:
-                significance = "medium"
-            else:
-                significance = "low"
-
-            # Generate insight text
-            insight = self._generate_topic_insight_text(
-                topic_name, signal_score, evidence_count
-            )
-
-            # Link evidence
-            evidence: List[str] = list(evidence_docs)
-            if claims:
-                # Add claim IDs that mention this topic
-                topic_lower = topic_name.lower()
-                for subject, subject_claims in claims_by_subject.items():
-                    if topic_lower in subject or subject in topic_lower:
-                        for c in subject_claims:
-                            cid = c.get("claim_id", "")
-                            if cid and cid not in evidence:
-                                evidence.append(cid)
-
-            insights.append({
-                "topic": topic_name,
-                "insight": insight,
-                "evidence": evidence,
-                "significance": significance,
-            })
-
-        return insights
-
-    def _generate_topic_insight_text(
-        self, topic_name: str, signal_score: float, evidence_count: int
-    ) -> str:
-        """Generate insight text for a topic."""
-        # Look for patterns in topic name
-        topic_lower = topic_name.lower()
-
-        if "release" in topic_lower or "launch" in topic_lower or "new" in topic_lower:
-            action = "released"
-        elif "deprecate" in topic_lower or "abandon" in topic_lower:
-            action = "deprecated"
-        elif "adopt" in topic_lower or "embrace" in topic_lower or "support" in topic_lower:
-            action = "adopted"
-        elif "dominate" in topic_lower or "lead" in topic_lower:
-            action = "dominating"
-        elif "evolve" in topic_lower or "improve" in topic_lower:
-            action = "evolving"
-        else:
-            action = "gaining attention"
-
-        pct = min(100, int(signal_score * 20))
-        return f"{topic_name} {action} with {pct}% signal score across {evidence_count} sources"
 
     def generate_recommended_reading(
         self, topics: List[Dict], docs: List[Dict], top_n: int = 5
