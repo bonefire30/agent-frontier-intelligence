@@ -1,0 +1,162 @@
+"""
+Weekly Frontier Memo Generator
+Generates structured weekly memos from intelligence data
+"""
+
+from typing import List, Dict
+from datetime import date
+
+
+class WeeklyMemoGenerator:
+    """Generates weekly frontier intelligence memos."""
+
+    def generate(
+        self,
+        topics: List[Dict],
+        builder_updates: List[Dict],
+        insights: List[Dict],
+        recommended_reading: List[Dict] = None,
+        open_questions: List[Dict] = None,
+        weekly_summary: str = None,
+        topic_briefs: List[Dict] = None,
+        deep_analysis: List[Dict] = None
+    ) -> str:
+        """
+        Generate weekly frontier memo.
+
+        Args:
+            topics: List of topic dicts from FrontierTopicDetector
+                Each dict should have: topic, signal_score, evidence_count
+                Optional: key_people, description
+            builder_updates: List of builder update dicts from BuilderProfiler
+                Each dict should have: entity, activity
+                Optional: key_people
+            insights: List of evidence-backed insight dicts
+                Each dict should have: insight, evidence (list of links)
+                Optional: url, reason
+            recommended_reading: List of recommended reading dicts
+                Each dict should have: title, reason
+                Optional: source
+            open_questions: List of open question dicts
+                Each dict should have: question, context
+            weekly_summary: Summary paragraph for the week (A类洞察)
+            topic_briefs: List of topic brief dicts (B类洞察)
+                Each dict should have: topic, brief
+            deep_analysis: List of deep analysis dicts (C类洞察)
+                Each dict should have: topic, analysis
+
+        Returns:
+            Formatted markdown memo string
+        """
+        today = date.today().strftime("%Y-%m-%d")
+
+        lines = []
+
+        if weekly_summary:
+            lines.extend([
+                f"# Agent Frontier Weekly — {today}",
+                "",
+                "## 每周总览",
+                weekly_summary,
+                "",
+            ])
+        else:
+            lines.append(f"# Agent Frontier Weekly — {today}")
+            lines.append("")
+
+        lines.append("## Top Emerging Themes")
+
+        if topics:
+            for i, topic in enumerate(topics, 1):
+                topic_name = topic.get("topic", "Unknown")
+                signal_score = topic.get("signal_score", 0.0)
+                evidence_count = topic.get("evidence_count", 0)
+                description = topic.get("description", "")
+                key_people = topic.get("key_people", [])
+
+                lines.append(f"{i}. {topic_name} — {signal_score:.2f} — {evidence_count} evidence")
+                if description:
+                    lines.append(f"   - {description}")
+                if key_people:
+                    people_str = ", ".join(key_people) if isinstance(key_people, list) else key_people
+                    lines.append(f"   - 关键人物/团队: {people_str}")
+                lines.append("")
+        else:
+            lines.append("*No emerging themes detected this week.*")
+            lines.append("")
+
+        lines.append("## Key Builder Updates")
+        if builder_updates:
+            for update in builder_updates:
+                entity = update.get("entity", "Unknown")
+                activity = update.get("activity", "No activity reported")
+                lines.append(f"- {entity}: {activity}")
+            lines.append("")
+        else:
+            lines.append("*No builder updates this week.*")
+            lines.append("")
+
+        # 主题动态（B类洞察）
+        if topic_briefs:
+            lines.append("")
+            lines.append("## 主题动态")
+            for brief in topic_briefs:
+                lines.append(f"- **{brief['topic']}**: {brief['brief']}")
+            lines.append("")
+        else:
+            lines.append("")
+
+        # 深度分析（C类洞察）
+        if deep_analysis:
+            lines.append("## 深度分析")
+            for analysis in deep_analysis:
+                lines.append(f"### {analysis['topic']}")
+                lines.append(analysis.get("analysis", ""))
+                lines.append("")
+            lines.append("")
+
+        lines.append("## Evidence-Backed Insights")
+        if insights:
+            for insight_data in insights:
+                insight_text = insight_data.get("insight", "No insight provided")
+                evidence = insight_data.get("evidence", [])
+
+                if evidence:
+                    evidence_str = ", ".join(str(e) for e in evidence)
+                    lines.append(f"- {insight_text}")
+                    lines.append(f"  - Evidence: {evidence_str}")
+                else:
+                    lines.append(f"- {insight_text}")
+            lines.append("")
+        else:
+            lines.append("*No insights this week.*")
+            lines.append("")
+
+        lines.append("## Recommended Reading")
+        if recommended_reading:
+            for item in recommended_reading:
+                title = item.get("title", "Untitled")
+                reason = item.get("reason", "")
+                source = item.get("source", "")
+                lines.append(f"- **{title}**")
+                if reason:
+                    lines.append(f"  - {reason}")
+                if source and source != "Generated insight":
+                    lines.append(f"  - Source: {source}")
+        else:
+            lines.append("*No recommended reading items.*")
+        lines.append("")
+
+        lines.append("## Open Questions / Debates")
+        if open_questions:
+            for q in open_questions:
+                question = q.get("question", "")
+                context = q.get("context", "")
+                lines.append(f"- {question}")
+                if context:
+                    lines.append(f"  - Context: {context}")
+        else:
+            lines.append("*No open questions or debates identified.*")
+        lines.append("")
+
+        return "\n".join(lines)
