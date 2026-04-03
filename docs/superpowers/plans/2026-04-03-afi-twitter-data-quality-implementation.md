@@ -157,7 +157,79 @@ PROMPT_TEMPLATE = """从以下内容中提取关键声明/观点。主语必须�
             return []
 ```
 
-- [ ] **Step 4: 修改 __init__ 默认 batch_size**
+- [ ] **Step 4: 更新 _BATCH_PROMPT_TEMPLATE 增加 ENTITY_REQUIRED 约束（修复批次提取的 prompt）**
+
+**重要：** extract_batch() 使用的是 `_BATCH_PROMPT_TEMPLATE`（第 249 行），不是 `PROMPT_TEMPLATE`。如果只改 PROMPT_TEMPLATE，批次提取路径的 entity 约束不会生效。
+
+文件第 249-269 行，将:
+```python
+_BATCH_PROMPT_TEMPLATE = """从以下多个文档中分别提取关键声明/观点:
+
+{content}
+
+按以下JSON格式输出（只输出JSON，不要其他内容）:
+{{
+  "claims_per_doc": [
+    [
+      {{
+        "subject": "主语",
+        "predicate": "谓语",
+        "content": "声明内容",
+        "sentiment": "positive|neutral|negative",
+        "novelty": "new|evolving|established"
+      }}
+    ],
+    ...
+  ]
+}}
+
+每个文档对应claims_per_doc中的一个数组。"""
+```
+
+改为:
+```python
+_BATCH_PROMPT_TEMPLATE = """从以下多个文档中分别提取关键声明/观点。主语必须是具体的**人物/团队/项目名**，
+不能是"作者"、"用户"、"文档"、"someone"等泛指。
+
+[ENTITY_REQUIRED] 主语约束：
+- ✅ 正确：Anthropic、LangChain团队、OpenAI、MCP协议维护者
+- ❌ 错误：作者、用户、某人、这个项目、一个公司
+
+{content}
+
+按以下JSON格式输出（只输出JSON，不要其他内容）:
+{{
+  "claims_per_doc": [
+    [
+      {{
+        "subject": "主语（必须是具体的人物/团队/项目名）",
+        "predicate": "谓语（做了什么/说了什么）",
+        "content": "声明内容摘要",
+        "sentiment": "positive|neutral|negative",
+        "novelty": "new|evolving|established"
+      }}
+    ],
+    ...
+  ]
+}}
+
+每个文档对应claims_per_doc中的一个数组。"""
+```
+
+同时在 `_extract_single_batch()` 的 try 块里，也需要加泛指词过滤（在 claims_per_doc 解析之后）。在第 232 行附近 `results.append(enriched_claims)` 之前，加：
+
+```python
+                    # Filter out generic/vague subjects
+                    GENERIC_SUBJECTS = {"作者", "用户", "文档", "someone", "this project", "a person", "they", "他", "她", "它", "这个人", "该公司", "该团队"}
+                    valid_claims = [c for c in claim_list if c.get("subject", "") not in GENERIC_SUBJECTS]
+                    if not valid_claims and claim_list:
+                        # All subjects were generic - return empty rather than noise
+                        enriched_claims = []
+                    else:
+                        # ...existing enrichment logic...
+```
+
+- [ ] **Step 5: 修改 __init__ 默认 batch_size**
 
 第 59-68 行，将:
 ```python
@@ -187,20 +259,56 @@ PROMPT_TEMPLATE = """从以下内容中提取关键声明/观点。主语必须�
         self.batch_size = batch_size if batch_size is not None else self.BATCH_SIZE
 ```
 
-- [ ] **Step 5: 提交 claim_extractor 改动**
+- [ ] **Step 6: 提交 claim_extractor 改动**
 
 ```bash
 cd agent-frontier-intelligence
 git add extraction/claim_extractor.py
-git commit -m "feat: upgrade claim extraction prompt with ENTITY_REQUIRED constraint, BATCH_SIZE 2->10"
+git commit -m "feat: upgrade claim extraction prompt with ENTITY_REQUIRED constraint, BATCH_SIZE 2->10, fix batch prompt"
 ```
 
 ---
 
-## Task 2: nodes.py — collect_node 增加 FilterAgent 过滤
+## Task 2: nodes.py — collect_node 增加 FilterAgent 过滤 + 字段映射
 
 **Files:**
 - Modify: `agent-frontier-intelligence/pipeline/nodes.py`
+
+### 2.0 字段映射层（新增 — 修复字段不匹配问题）
+
+TwitterCollector 输出的字段和 FilterAgent 期望的格式不匹配，必须做映射。
+
+| TwitterCollector 输出 | FilterAgent 期望 | 说明 |
+|---------------------|----------------|------|
+| `content` | `内容` | 推文内容 |
+| `posted_at` | `时间` | 发布时间 |
+| `likes` | `点赞` | 点赞数 |
+| `retweets` | `转发` | 转发数 |
+| `followers` (需新增) | `粉丝量` | 粉丝数 |
+
+在 `collect_node` 函数开头加映射函数：
+
+```python
+def _tweets_for_filter_agent(tweets: List[Dict]) -> List[Dict]:
+    """
+    将 TwitterCollector 输出的字段格式转换为 FilterAgent 期望的格式。
+
+    TwitterCollector 输出:
+      content, posted_at, likes, retweets
+
+    FilterAgent 期望:
+      内容, 时间, 点赞, 转发, 粉丝量
+    """
+    mapped = []
+    for t in tweets:
+        mapped.append({
+            "内容": t.get("content", ""),
+            "时间": t.get("posted_at", ""),
+            "点赞": t.get("likes", 0),
+            "转发": t.get("retweets", 0),
+        })
+    return mapped
+```
 
 ### 2.1 在文件顶部增加 FilterAgent import
 

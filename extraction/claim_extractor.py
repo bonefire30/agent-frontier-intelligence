@@ -13,26 +13,53 @@ from typing import List, Optional
 # Add parent directory to path for config import
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
-# Import shared LLM client
+# Import shared LLM client and keywords for topic inference
 from utils.llm_client import LLMClient
+
+# Keywords for inferring topic_candidates from claim content
+try:
+    from config import TWITTER_KEYWORDS
+except ImportError:
+    TWITTER_KEYWORDS = [
+        "AI agent", "agentic AI", "Claude MCP", "LangChain", "LlamaIndex",
+        "autoGPT", "crewAI", "multi-agent", "tool use LLM", "OpenAI agents",
+    ]
+
+
+def _infer_topic_candidates(text: str) -> List[str]:
+    """Infer topic candidates by matching keywords in text."""
+    text_lower = text.lower()
+    return [kw for kw in TWITTER_KEYWORDS if kw.lower() in text_lower]
 
 
 class ClaimExtractor:
     """Extracts claims from content using LLM"""
 
     # Batch size for LLM extraction (docs per batch)
-    # Keep small (5) to avoid DeepSeek rate limits and token overages
-    BATCH_SIZE = 5
+    # Increased to 10 for better throughput (was 2, caused 57min for 426 docs)
+    BATCH_SIZE = 10
 
-    PROMPT_TEMPLATE = """从以下内容中提取关键声明/观点:
+    # Generic subjects that indicate low-quality extraction — filter these out
+    GENERIC_SUBJECTS = {
+        "作者", "用户", "文档", "someone", "this project", "a person", "they",
+        "他", "她", "它", "这个人", "该公司", "该团队"
+    }
 
+    PROMPT_TEMPLATE = """从以下内容中提取关键声明/观点。主语必须是具体的**人物/团队/项目名**，
+不能是"作者"、"用户"、"文档"、"someone"等泛指。
+
+[ENTITY_REQUIRED] 主语约束：
+- ✅ 正确：Anthropic、LangChain团队、OpenAI、MCP协议维护者
+- ❌ 错误：作者、用户、某人、这个项目、一个公司
+
+内容：
 {content}
 
 按以下JSON格式输出（只输出JSON，不要其他内容）:
 {{
   "claims": [
     {{
-      "subject": "主语（人物/团队/项目）",
+      "subject": "主语（必须是具体的人物/团队/项目名）",
       "predicate": "谓语（做了什么/说了什么）",
       "content": "声明内容摘要",
       "sentiment": "positive|neutral|negative",
@@ -47,21 +74,23 @@ class ClaimExtractor:
 
         Args:
             llm_client: Optional LLM client. If not provided, creates a default one.
-            batch_size: Number of docs to process per LLM call (default 15)
+            batch_size: Number of docs to process per LLM call (default 10)
         """
         self.llm = llm_client if llm_client is not None else LLMClient()
         self.batch_size = batch_size if batch_size is not None else self.BATCH_SIZE
 
-    def extract(self, content: str) -> List[dict]:
+    def extract(self, doc_id: str, content: str) -> List[dict]:
         """
         Extract claims from a single content.
 
         Args:
+            doc_id: Document identifier (for tracing claims back to source)
             content: Text content to extract claims from
 
         Returns:
             List of claim dicts with fields:
                 - claim_id: Unique claim identifier
+                - doc_id: Source document ID
                 - subject: Main subject (person/team/project)
                 - predicate: Action or statement made
                 - content: Summary of the claim
@@ -73,20 +102,39 @@ class ClaimExtractor:
         response = self.llm.chat([{"role": "user", "content": prompt}], temperature=0.3)
 
         try:
-            data = json.loads(response)
+            text = response.strip()
+            # Strip markdown code fences if present
+            if text.startswith("```"):
+                lines = text.split("\n")
+                if lines:
+                    lines = lines[1:]
+                if lines and lines[-1].strip() == "```":
+                    lines = lines[:-1]
+                text = "\n".join(lines).strip()
+            data = json.loads(text)
             claims = data.get("claims", [])
+
+            # Filter out generic/vague subjects that are not useful
+            valid_claims = [c for c in claims if c.get("subject", "") not in self.GENERIC_SUBJECTS]
+            if not valid_claims and claims:
+                # All subjects were generic — return empty rather than noise
+                return []
+            claims = valid_claims
 
             # Enrich claims with IDs and empty evidence links
             enriched_claims = []
             for claim in claims:
+                claim_text = f"{claim.get('subject', '')} {claim.get('predicate', '')} {claim.get('content', '')}"
                 enriched_claim = {
                     "claim_id": f"claim-{uuid.uuid4().hex[:12]}",
+                    "doc_id": doc_id,
                     "subject": claim.get("subject", ""),
                     "predicate": claim.get("predicate", ""),
                     "content": claim.get("content", ""),
                     "sentiment": claim.get("sentiment", "neutral"),
                     "novelty": claim.get("novelty", "established"),
                     "evidence_links": [],  # To be filled by EvidenceLinker
+                    "topic_candidates": _infer_topic_candidates(claim_text),
                 }
                 enriched_claims.append(enriched_claim)
 
@@ -96,43 +144,48 @@ class ClaimExtractor:
             print(f"Claim extraction failed: {e}")
             return []
 
-    def extract_batch(self, contents: List[str]) -> List[List[dict]]:
+    def extract_batch(self, doc_id_contents: List[tuple]) -> List[List[dict]]:
         """
         Extract claims from multiple contents in batches.
 
         Args:
-            contents: List of text contents to extract claims from
+            doc_id_contents: List of (doc_id, raw_content) tuples
 
         Returns:
-            List of lists of claim dicts, one list per input content.
+            List of lists of claim dicts, one list per input (doc_id, content).
+            Each claim dict includes the original doc_id.
             Empty list returned for failed extractions.
         """
-        if not contents:
+        if not doc_id_contents:
             return []
 
         all_results = []
-        total_batches = (len(contents) + self.batch_size - 1) // self.batch_size
+        total_batches = (len(doc_id_contents) + self.batch_size - 1) // self.batch_size
 
         # Process in batches
-        for i in range(0, len(contents), self.batch_size):
+        for i in range(0, len(doc_id_contents), self.batch_size):
             batch_num = i // self.batch_size + 1
-            batch = contents[i:i + self.batch_size]
+            batch = doc_id_contents[i:i + self.batch_size]
             batch_results = self._extract_single_batch(batch)
             all_results.extend(batch_results)
+            # Rate limit mitigation: sleep between batches
+            if batch_num < total_batches:
+                time.sleep(3)
             if batch_num % 10 == 0 or batch_num == total_batches:
                 print(f"       -> Batch {batch_num}/{total_batches}")
 
         return all_results
 
-    def _extract_single_batch(self, batch: List[str]) -> List[List[dict]]:
+    def _extract_single_batch(self, batch: List[tuple]) -> List[List[dict]]:
         """
-        Extract claims from a single batch of contents.
+        Extract claims from a single batch of (doc_id, content) tuples.
 
         Args:
-            batch: List of text contents (max self.batch_size items)
+            batch: List of (doc_id, raw_content) tuples (max self.batch_size items)
 
         Returns:
-            List of lists of claim dicts, one per content item.
+            List of lists of claim dicts, one per doc_id.
+            Each claim dict includes the original doc_id.
             Returns list of empty lists on failure.
         """
         if not batch:
@@ -140,8 +193,8 @@ class ClaimExtractor:
 
         # Combine batch into single prompt
         combined_content = "\n---\n".join(
-            f"[文档 {i+1}]\n{content[:2000]}"  # Limit each doc to 2000 chars
-            for i, content in enumerate(batch)
+            f"[文档 {i+1}]\n{doc_id[:16]}: {content[:2000]}"  # doc_id prefix + limit
+            for i, (doc_id, content) in enumerate(batch)
         )
 
         prompt = self._BATCH_PROMPT_TEMPLATE.format(content=combined_content)
@@ -150,6 +203,7 @@ class ClaimExtractor:
         for attempt in range(3):
             try:
                 response = self.llm.chat([{"role": "user", "content": prompt}], temperature=0.3)
+                print(f"       -> LLM response (attempt {attempt+1}): len={len(response)}, preview={repr(response)[:80]}")
                 if not response or not response.strip():
                     # Empty response - retry
                     if attempt < 2:
@@ -159,21 +213,47 @@ class ClaimExtractor:
                         print(f"Batch extraction failed: empty response after 3 attempts")
                         return [[] for _ in batch]
 
-                data = json.loads(response)
+                # Strip markdown code fences if present
+                text = response.strip()
+                if text.startswith("```"):
+                    # Remove ```json ... ``` or ``` ... ```
+                    lines = text.split("\n")
+                    # Skip first line (```json or ```)
+                    if lines:
+                        lines = lines[1:]
+                    # Remove last line (```)
+                    if lines and lines[-1].strip() == "```":
+                        lines = lines[:-1]
+                    text = "\n".join(lines).strip()
+
+                data = json.loads(text)
                 claims_per_doc = data.get("claims_per_doc", [])
 
                 results = []
-                for claim_list in claims_per_doc:
+                for i, claim_list in enumerate(claims_per_doc):
+                    doc_id = batch[i][0] if i < len(batch) else ""
+
+                    # Filter out generic/vague subjects before enrichment
+                    valid_claims = [c for c in claim_list if c.get("subject", "") not in self.GENERIC_SUBJECTS]
+                    if not valid_claims and claim_list:
+                        # All subjects were generic — return empty rather than noise
+                        results.append([])
+                        continue
+                    claim_list = valid_claims
+
                     enriched_claims = []
                     for claim in claim_list:
+                        claim_text = f"{claim.get('subject', '')} {claim.get('predicate', '')} {claim.get('content', '')}"
                         enriched_claim = {
                             "claim_id": f"claim-{uuid.uuid4().hex[:12]}",
+                            "doc_id": doc_id,
                             "subject": claim.get("subject", ""),
                             "predicate": claim.get("predicate", ""),
                             "content": claim.get("content", ""),
                             "sentiment": claim.get("sentiment", "neutral"),
                             "novelty": claim.get("novelty", "established"),
                             "evidence_links": [],
+                            "topic_candidates": _infer_topic_candidates(claim_text),
                         }
                         enriched_claims.append(enriched_claim)
                     results.append(enriched_claims)
@@ -186,6 +266,7 @@ class ClaimExtractor:
 
             except (json.JSONDecodeError, KeyError, TypeError, Exception) as e:
                 # On batch failure, retry with backoff
+                print(f"       -> Batch parse error (attempt {attempt+1}): {e}")
                 if attempt < 2:
                     time.sleep(2 ** attempt)
                     continue
@@ -193,7 +274,12 @@ class ClaimExtractor:
                     print(f"Batch extraction failed: {e}, returning empty results for batch")
                     return [[] for _ in batch]
 
-    _BATCH_PROMPT_TEMPLATE = """从以下多个文档中分别提取关键声明/观点:
+    _BATCH_PROMPT_TEMPLATE = """从以下多个文档中分别提取关键声明/观点。主语必须是具体的**人物/团队/项目名**，
+不能是"作者"、"用户"、"文档"、"someone"等泛指。
+
+[ENTITY_REQUIRED] 主语约束：
+- ✅ 正确：Anthropic、LangChain团队、OpenAI、MCP协议维护者
+- ❌ 错误：作者、用户、某人、这个项目、一个公司
 
 {content}
 
@@ -202,9 +288,9 @@ class ClaimExtractor:
   "claims_per_doc": [
     [
       {{
-        "subject": "主语",
-        "predicate": "谓语",
-        "content": "声明内容",
+        "subject": "主语（必须是具体的人物/团队/项目名）",
+        "predicate": "谓语（做了什么/说了什么）",
+        "content": "声明内容摘要",
         "sentiment": "positive|neutral|negative",
         "novelty": "new|evolving|established"
       }}

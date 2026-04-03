@@ -6,11 +6,20 @@ Node functions for each stage of the AFI pipeline
 import uuid
 import os
 import sys
+import json
 from datetime import datetime
 from typing import List, Dict
 
 # Add parent directory to path for imports
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
+
+# Import FilterAgent from information-process for Twitter quality filtering
+_afi_root = os.path.dirname(os.path.dirname(__file__))  # agent-frontier-intelligence/
+_workspace_root = os.path.dirname(_afi_root)  # claudeCodeWorkSpace/
+_information_process_path = os.path.join(_workspace_root, "information-process", "agents")
+if _information_process_path not in sys.path:
+    sys.path.insert(0, _information_process_path)
+from filter_agent import FilterAgent
 
 from collectors.github_collector import GitHubCollector
 from normalization.deduplicator import Deduplicator
@@ -46,6 +55,24 @@ def _get_storage():
         _storage = {"doc_store": DocStore, "claim_store": ClaimStore,
                     "topic_store": TopicStore, "memo_store": MemoStore}
     return _storage
+
+
+def _tweets_for_filter_agent(tweets: List[Dict]) -> List[Dict]:
+    """
+    将 TwitterCollector 输出的字段格式转换为 FilterAgent 期望的格式。
+
+    TwitterCollector 输出: content, posted_at, likes, retweets
+    FilterAgent 期望:   内容, 时间, 点赞, 转发
+    """
+    mapped = []
+    for t in tweets:
+        mapped.append({
+            "内容": t.get("content", ""),
+            "时间": t.get("posted_at", ""),
+            "点赞": t.get("likes", 0),
+            "转发": t.get("retweets", 0),
+        })
+    return mapped
 
 
 class TwitterCollector:
@@ -185,6 +212,9 @@ def collect_node(state: AFIState) -> AFIState:
     persists raw tweets to local filesystem, and writes a state file
     for the extract stage.
 
+    FilterAgent quality filtering is applied: tweets are classified and
+    filtered, with filtered results saved as JSON for extract_node.
+
     Args:
         state: Current AFI state
         state["incremental"]: if True, only collect new docs (skip already-collected)
@@ -192,7 +222,8 @@ def collect_node(state: AFIState) -> AFIState:
     Returns:
         Updated state with:
         - collected_docs: doc dicts (backward compat with existing pipeline)
-        - raw_tweet_files: list of saved file paths
+        - raw_tweet_files: list of saved file paths (CSV)
+        - filtered_files: list of filtered JSON file paths (new)
         - state_file: path to the state file written
     """
     twitter_docs = TwitterCollector(keywords=TWITTER_KEYWORDS).collect()
@@ -209,8 +240,9 @@ def collect_node(state: AFIState) -> AFIState:
     date_str = datetime.now().strftime("%Y-%m-%d")
     force = state.get("force", False)
     saved_files = []
+    filtered_files = []
 
-    # Group twitter docs by keyword
+    # Group twitter docs by keyword (same fields TwitterCollector produces)
     keyword_tweets: Dict[str, List[Dict]] = {}
     for doc in twitter_docs:
         keywords = doc.get("topic_candidates", [])
@@ -225,27 +257,59 @@ def collect_node(state: AFIState) -> AFIState:
                 "retweets": doc.get("retweets", 0),
             })
 
+    # Initialize FilterAgent for quality filtering
+    filter_config = {
+        "max_days_ago": 90,
+        "min_engagement": 1,
+        "min_followers": 100,
+        "min_insight_score": 4,
+    }
+    filter_agent = FilterAgent(config=filter_config)
+
+    # Filter each keyword's tweets and save filtered JSONs
+    filtered_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), ".afi", "filtered", date_str)
+    os.makedirs(filtered_dir, exist_ok=True)
+
     for keyword, tweets in keyword_tweets.items():
         try:
-            file_path = raw_store.save(keyword, tweets, date_str, force=force)
-            saved_files.append(file_path)
-        except OSError as e:
-            print(f"Warning: failed to save raw tweets for '{keyword}': {e}")
+            # Apply FilterAgent (needs Chinese field names: 内容, 时间, 点赞, 转发)
+            mapped_tweets = _tweets_for_filter_agent(tweets)
+            filtered_tweets = filter_agent.filter_and_classify(mapped_tweets)
 
-    # Write state file for extract stage
-    import json
+            # Save filtered JSON
+            keyword_filename = keyword.replace(" ", "_") + ".json"
+            filtered_path = os.path.join(filtered_dir, keyword_filename)
+            with open(filtered_path, "w", encoding="utf-8") as f:
+                json.dump(filtered_tweets, f, ensure_ascii=False, indent=2)
+            filtered_files.append(filtered_path)
+
+            raw_count = len(tweets)
+            filtered_count = len(filtered_tweets)
+            print(f"       -> [{keyword}] filtered: {filtered_count}/{raw_count} tweets, saved to {filtered_path}")
+
+            # Also save raw tweets as before (backward compat)
+            try:
+                file_path = raw_store.save(keyword, tweets, date_str, force=force)
+                saved_files.append(file_path)
+            except OSError as e:
+                print(f"Warning: failed to save raw tweets for '{keyword}': {e}")
+        except OSError as e:
+            print(f"Warning: failed to filter/save tweets for '{keyword}': {e}")
+
+    # Write state file for extract stage (includes both raw and filtered paths)
     state_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), ".afi", "state")
     os.makedirs(state_dir, exist_ok=True)
     timestamp = datetime.now().strftime("%Y%m%dT%H%M%S")
     state_file = os.path.join(state_dir, f"collect_{timestamp}.json")
     state_payload = {
         "files": saved_files,
+        "filtered_files": filtered_files,
         "timestamp": timestamp,
         "run_id": state.get("run_id"),
     }
     with open(state_file, "w", encoding="utf-8") as f:
         json.dump(state_payload, f, indent=2)
-    print(f"       -> Raw tweets: {len(saved_files)} files, state: {state_file}")
+    print(f"       -> Raw tweets: {len(saved_files)} files, filtered: {len(filtered_files)} JSONs, state: {state_file}")
 
     # Persist to DB (degrade gracefully if DB unavailable)
     new_docs_count = 0
@@ -275,6 +339,7 @@ def collect_node(state: AFIState) -> AFIState:
     return {
         "collected_docs": all_docs,  # doc dicts for existing pipeline compatibility
         "raw_tweet_files": saved_files,  # file paths for decoupled extract
+        "filtered_files": filtered_files,  # new: filtered JSON paths for extract_node
         "state_file": state_file,
         "status": "collected"
     }
@@ -303,9 +368,11 @@ def normalize_node(state: AFIState) -> AFIState:
 def extract_node(state: AFIState) -> AFIState:
     """
     Extraction node - Extracts claims from documents using batch processing.
-    Supports two modes:
-    - File mode: state["raw_tweet_files"] contains file paths (decoupled collect)
-    - Memory mode: state["normalized_docs"] contains doc dicts (existing pipeline)
+    Supports three modes (priority order):
+    1. JSON mode: state["filtered_files"] contains filtered JSON paths (new preferred path)
+       - Only processes tweets with is_quality=true
+    2. File mode: state["raw_tweet_files"] contains CSV file paths (backward compat)
+    3. Memory mode: state["normalized_docs"] contains doc dicts (existing pipeline)
 
     Idempotency: skips docs whose doc_id already has claims in DB.
 
@@ -319,9 +386,49 @@ def extract_node(state: AFIState) -> AFIState:
     all_claims = []
     source_description = ""
 
-    # Check if we're in file mode (decoupled collect via raw_tweet_files)
+    # Priority: filtered JSON > raw CSV > normalized_docs
+    filtered_files = state.get("filtered_files", [])
     raw_tweet_files = state.get("raw_tweet_files", [])
-    if raw_tweet_files and all(isinstance(f, str) for f in raw_tweet_files):
+
+    if filtered_files and all(isinstance(f, str) and f.endswith(".json") for f in filtered_files):
+        # JSON mode (new preferred path): load from filtered JSON files
+        tweets = []
+        for f in filtered_files:
+            try:
+                with open(f, encoding="utf-8") as fp:
+                    keyword_tweets = json.load(fp)
+                    # Extract keyword from filename (e.g., "agent.json" -> "agent")
+                    keyword = os.path.basename(f).replace(".json", "").replace("_", " ")
+                    # Tag each tweet with its keyword
+                    for t in keyword_tweets:
+                        t["keyword"] = keyword
+                    # Only include is_quality=true tweets
+                    quality_tweets = [t for t in keyword_tweets if t.get("is_quality", False)]
+                    tweets.extend(quality_tweets)
+                    total = len(keyword_tweets)
+                    print(f"       -> Loaded {len(quality_tweets)}/{total} quality tweets from {os.path.basename(f)}")
+            except (FileNotFoundError, json.JSONDecodeError) as e:
+                print(f"Warning: failed to load filtered JSON {f}: {e}")
+                continue
+
+        source_description = f"{len(filtered_files)} filtered JSON files ({len(tweets)} quality tweets)"
+        print(f"       -> Loading from filtered JSON: {source_description}")
+
+        # Convert tweets to doc dicts for processing
+        docs = []
+        for tweet in tweets:
+            content = tweet.get("内容", "") or tweet.get("content", "")
+            if content:
+                doc_id = make_doc_id("twitter", content[:200])
+                docs.append({
+                    "doc_id": doc_id,
+                    "raw_content": content,
+                    "source_type": "twitter",
+                    "keyword": tweet.get("keyword", ""),
+                })
+        print(f"       -> Processing {len(docs)} quality tweets for claim extraction")
+
+    elif raw_tweet_files and all(isinstance(f, str) for f in raw_tweet_files):
         # File mode: load from state files
         raw_store = RawTweetStore()
         tweets = raw_store.load(raw_tweet_files)
@@ -364,30 +471,38 @@ def extract_node(state: AFIState) -> AFIState:
     if skipped_already_extracted > 0:
         print(f"       -> Skipped {skipped_already_extracted} docs with existing claims")
 
-    # Collect all raw content for batch processing
-    raw_contents = []
+    # Collect all (doc_id, raw_content) pairs for batch processing
+    doc_id_contents = []
     for doc in docs_to_process:
         raw_content = doc.get("raw_content", "")
         if raw_content:
-            raw_contents.append(raw_content)
+            doc_id_contents.append((doc.get("doc_id", ""), raw_content))
 
     # Batch extraction
-    if raw_contents:
+    if doc_id_contents:
         try:
-            batch_results = extractor.extract_batch(raw_contents)
-            for claims in batch_results:
-                all_claims.extend(claims)
-        except Exception as e:
-            print(f"Batch extraction failed: {e}")
-            # Fallback to individual extraction
-            for doc in docs_to_process:
-                raw_content = doc.get("raw_content", "")
-                if raw_content:
+            batch_results = extractor.extract_batch(doc_id_contents)
+            # Check if batch results are all empty (LLM returned empty for all)
+            if batch_results and all(len(r) == 0 for r in batch_results):
+                print(f"       -> All batch results empty, falling back to individual extraction")
+                for doc_id, raw_content in doc_id_contents:
                     try:
-                        claims = extractor.extract(raw_content)
+                        claims = extractor.extract(doc_id, raw_content)
                         all_claims.extend(claims)
                     except Exception:
                         continue
+            else:
+                for claims in batch_results:
+                    all_claims.extend(claims)
+        except Exception as e:
+            print(f"Batch extraction failed: {e}")
+            # Fallback to individual extraction with doc_id
+            for doc_id, raw_content in doc_id_contents:
+                try:
+                    claims = extractor.extract(doc_id, raw_content)
+                    all_claims.extend(claims)
+                except Exception:
+                    continue
 
     # Persist new claims to DB
     saved_count = 0
@@ -408,6 +523,7 @@ def extract_node(state: AFIState) -> AFIState:
 
     return {
         "extracted_claims": all_claims,
+        "normalized_docs": docs,
         "status": "extracted"
     }
 
@@ -441,6 +557,22 @@ def analyze_node(state: AFIState) -> AFIState:
     if not frontier_topics:
         detector = FrontierTopicDetector()
         frontier_topics = detector.detect(docs, top_n=10)
+
+    # 如果 docs 为空（--from-db 模式）但有 historical topics，用 historical topics 作为基础
+    if not frontier_topics and historical_topics:
+        # 去重：每个 topic 只保留最近一周的数据（list 已按 week DESC 排序）
+        seen = set()
+        unique_topics = []
+        for t in historical_topics:
+            topic_name = t.get("topic", "")
+            if topic_name and topic_name not in seen:
+                seen.add(topic_name)
+                unique_topics.append({
+                    "topic": topic_name,
+                    "signal_score": t.get("signal_score", 0.5)
+                })
+        frontier_topics = unique_topics
+        print(f"       -> Using {len(frontier_topics)} historical topics as base (deduped from {len(historical_topics)})")
 
     analyzer = TopicAnalyzer()
 
