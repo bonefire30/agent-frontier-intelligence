@@ -1,0 +1,187 @@
+"""
+AFI Storage - Document Store
+Persistence for raw collected documents (docs).
+"""
+
+import hashlib
+import json
+from datetime import datetime
+from typing import List, Optional
+
+from storage.db import get_db, release_db, StorageError
+
+
+def make_doc_id(source_type: str, source_url: str) -> str:
+    """
+    Generate a deterministic doc_id from source_type + source_url.
+
+    Args:
+        source_type: e.g., "github", "twitter"
+        source_url: The document URL
+
+    Returns:
+        SHA256 hash string (hex, 64 chars)
+    """
+    raw = f"{source_type}:{source_url}"
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
+class DocStore:
+    """Store and retrieve collected intelligence documents."""
+
+    @staticmethod
+    def save(doc: dict) -> str:
+        """
+        Save a document. Uses ON CONFLICT to upsert by doc_id.
+
+        Args:
+            doc: dict with keys:
+                 source_type, source_url, raw_content, signal_score,
+                 published_at, collected_at (optional)
+
+        Returns:
+            The doc_id
+
+        Raises:
+            StorageError: If save fails
+        """
+        conn = get_db()
+        try:
+            doc_id = doc.get("doc_id") or make_doc_id(
+                doc["source_type"], doc["source_url"]
+            )
+
+            sql = """
+            INSERT INTO documents
+                (doc_id, source_type, source_url, raw_content, signal_score,
+                 published_at, collected_at)
+            VALUES
+                (%(doc_id)s, %(source_type)s, %(source_url)s, %(raw_content)s,
+                 %(signal_score)s, %(published_at)s, %(collected_at)s)
+            ON CONFLICT (doc_id) DO UPDATE SET
+                raw_content = EXCLUDED.raw_content,
+                signal_score = EXCLUDED.signal_score
+            """
+
+            with conn.cursor() as cur:
+                cur.execute(sql, {
+                    "doc_id": doc_id,
+                    "source_type": doc["source_type"],
+                    "source_url": doc.get("source_url", ""),
+                    "raw_content": doc.get("raw_content", ""),
+                    "signal_score": doc.get("signal_score", 0.5),
+                    "published_at": doc.get("published_at") or datetime.now(),
+                    "collected_at": doc.get("collected_at") or datetime.now(),
+                })
+            conn.commit()
+            return doc_id
+        except Exception as e:
+            conn.rollback()
+            raise StorageError(f"Failed to save doc: {e}") from e
+        finally:
+            release_db(conn)
+
+    @staticmethod
+    def save_batch(docs: List[dict]) -> List[str]:
+        """
+        Save multiple documents efficiently.
+
+        Args:
+            docs: List of document dicts
+
+        Returns:
+            List of doc_ids saved
+        """
+        doc_ids = []
+        for doc in docs:
+            doc_ids.append(DocStore.save(doc))
+        return doc_ids
+
+    @staticmethod
+    def get_by_id(doc_id: str) -> Optional[dict]:
+        """
+        Get a document by its doc_id.
+
+        Args:
+            doc_id: The document ID
+
+        Returns:
+            Document dict or None if not found
+        """
+        conn = get_db()
+        try:
+            sql = """
+            SELECT doc_id, source_type, source_url, raw_content, signal_score,
+                   published_at, collected_at
+            FROM documents
+            WHERE doc_id = %s
+            """
+            with conn.cursor() as cur:
+                cur.execute(sql, (doc_id,))
+                row = cur.fetchone()
+
+            if row is None:
+                return None
+
+            return {
+                "doc_id": row[0],
+                "source_type": row[1],
+                "source_url": row[2],
+                "raw_content": row[3],
+                "signal_score": float(row[4]) if row[4] else 0.0,
+                "published_at": row[5],
+                "collected_at": row[6],
+            }
+        finally:
+            release_db(conn)
+
+    @staticmethod
+    def exists(doc_id: str) -> bool:
+        """
+        Check if a document exists by doc_id.
+
+        Args:
+            doc_id: The document ID
+
+        Returns:
+            True if exists
+        """
+        conn = get_db()
+        try:
+            sql = "SELECT 1 FROM documents WHERE doc_id = %s"
+            with conn.cursor() as cur:
+                cur.execute(sql, (doc_id,))
+                return cur.fetchone() is not None
+        finally:
+            release_db(conn)
+
+    @staticmethod
+    def get_max_collected_at() -> Optional[datetime]:
+        """
+        Get the most recent collected_at timestamp.
+
+        Returns:
+            datetime or None if table is empty
+        """
+        conn = get_db()
+        try:
+            sql = "SELECT MAX(collected_at) FROM documents"
+            with conn.cursor() as cur:
+                cur.execute(sql)
+                row = cur.fetchone()
+                return row[0] if row and row[0] else None
+        finally:
+            release_db(conn)
+
+    @staticmethod
+    def count() -> int:
+        """Return total document count."""
+        conn = get_db()
+        try:
+            sql = "SELECT COUNT(*) FROM documents"
+            with conn.cursor() as cur:
+                cur.execute(sql)
+                row = cur.fetchone()
+                return row[0] if row else 0
+        finally:
+            release_db(conn)

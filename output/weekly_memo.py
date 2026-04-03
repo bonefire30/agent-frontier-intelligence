@@ -1,6 +1,7 @@
 """
 Weekly Frontier Memo Generator
 Generates structured weekly memos from intelligence data
+With fallback text for empty fields
 """
 
 from typing import List, Dict
@@ -9,6 +10,14 @@ from datetime import date
 
 class WeeklyMemoGenerator:
     """Generates weekly frontier intelligence memos."""
+
+    # Fallback messages for empty fields
+    FALLBACK_WEEKLY_SUMMARY = "本周未检测到重大进展。建议持续关注社区动态。"
+    FALLBACK_TOPICS = "*本周未检测到新兴主题。*"
+    FALLBACK_BUILDER_UPDATES = "*本周无重大构建者动态。*"
+    FALLBACK_INSIGHTS = "*本周暂无深度洞察。*"
+    FALLBACK_READING = "*暂无推荐阅读。*"
+    FALLBACK_QUESTIONS = "*暂无待讨论问题。*"
 
     def generate(
         self,
@@ -52,6 +61,7 @@ class WeeklyMemoGenerator:
 
         lines = []
 
+        # Header with weekly summary
         if weekly_summary:
             lines.extend([
                 f"# Agent Frontier Weekly — {today}",
@@ -61,12 +71,17 @@ class WeeklyMemoGenerator:
                 "",
             ])
         else:
-            lines.append(f"# Agent Frontier Weekly — {today}")
-            lines.append("")
+            lines.extend([
+                f"# Agent Frontier Weekly — {today}",
+                "",
+                "## 每周总览",
+                self.FALLBACK_WEEKLY_SUMMARY,
+                "",
+            ])
 
         lines.append("## Top Emerging Themes")
 
-        if topics:
+        if topics and len(topics) > 0:
             for i, topic in enumerate(topics, 1):
                 topic_name = topic.get("topic", "Unknown")
                 signal_score = topic.get("signal_score", 0.0)
@@ -82,22 +97,22 @@ class WeeklyMemoGenerator:
                     lines.append(f"   - 关键人物/团队: {people_str}")
                 lines.append("")
         else:
-            lines.append("*No emerging themes detected this week.*")
+            lines.append(self.FALLBACK_TOPICS)
             lines.append("")
 
         lines.append("## Key Builder Updates")
-        if builder_updates:
+        if builder_updates and len(builder_updates) > 0:
             for update in builder_updates:
                 entity = update.get("entity", "Unknown")
                 activity = update.get("activity", "No activity reported")
                 lines.append(f"- {entity}: {activity}")
             lines.append("")
         else:
-            lines.append("*No builder updates this week.*")
+            lines.append(self.FALLBACK_BUILDER_UPDATES)
             lines.append("")
 
         # 主题动态（B类洞察）
-        if topic_briefs:
+        if topic_briefs and len(topic_briefs) > 0:
             lines.append("")
             lines.append("## 主题动态")
             for brief in topic_briefs:
@@ -107,7 +122,7 @@ class WeeklyMemoGenerator:
             lines.append("")
 
         # 深度分析（C类洞察）
-        if deep_analysis:
+        if deep_analysis and len(deep_analysis) > 0:
             lines.append("## 深度分析")
             for analysis in deep_analysis:
                 lines.append(f"### {analysis['topic']}")
@@ -116,7 +131,7 @@ class WeeklyMemoGenerator:
             lines.append("")
 
         lines.append("## Evidence-Backed Insights")
-        if insights:
+        if insights and len(insights) > 0:
             for insight_data in insights:
                 insight_text = insight_data.get("insight", "No insight provided")
                 evidence = insight_data.get("evidence", [])
@@ -129,11 +144,11 @@ class WeeklyMemoGenerator:
                     lines.append(f"- {insight_text}")
             lines.append("")
         else:
-            lines.append("*No insights this week.*")
+            lines.append(self.FALLBACK_INSIGHTS)
             lines.append("")
 
         lines.append("## Recommended Reading")
-        if recommended_reading:
+        if recommended_reading and len(recommended_reading) > 0:
             for item in recommended_reading:
                 title = item.get("title", "Untitled")
                 reason = item.get("reason", "")
@@ -144,11 +159,11 @@ class WeeklyMemoGenerator:
                 if source and source != "Generated insight":
                     lines.append(f"  - Source: {source}")
         else:
-            lines.append("*No recommended reading items.*")
+            lines.append(self.FALLBACK_READING)
         lines.append("")
 
         lines.append("## Open Questions / Debates")
-        if open_questions:
+        if open_questions and len(open_questions) > 0:
             for q in open_questions:
                 question = q.get("question", "")
                 context = q.get("context", "")
@@ -156,7 +171,7 @@ class WeeklyMemoGenerator:
                 if context:
                     lines.append(f"  - Context: {context}")
         else:
-            lines.append("*No open questions or debates identified.*")
+            lines.append(self.FALLBACK_QUESTIONS)
         lines.append("")
 
         return "\n".join(lines)

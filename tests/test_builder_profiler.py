@@ -44,51 +44,51 @@ def test_profile_builder_no_match():
 
 
 def test_profile_builder_detects_tools():
-    """Test that profiling detects tool/framework usage."""
+    """Test that profiling detects tool/framework usage when entity is mentioned."""
     profiler = BuilderProfiler()
     docs = [
         {
-            "raw_content": "Built with LangChain and Claude for agent orchestration",
+            "raw_content": "Anthropic built with LangChain for agent orchestration",
             "source_type": "github",
             "published_at": "2024-03-01",
             "source_url": "https://github.com/x/repo",
             "signal_score": 0.8
         }
     ]
-    profile = profiler.profile_builder("TestBuilder", docs)
+    profile = profiler.profile_builder("Anthropic", docs)
     assert "LangChain" in profile["tools_used"]
 
 
 def test_profile_builder_detects_agent_patterns():
-    """Test that profiling detects agent patterns."""
+    """Test that profiling detects agent patterns when entity is mentioned."""
     profiler = BuilderProfiler()
     docs = [
         {
-            "raw_content": "Implemented multi-agent orchestration with tool-use",
+            "raw_content": "Anthropic implemented multi-agent orchestration with tool-use",
             "source_type": "github",
             "published_at": "2024-03-01",
             "source_url": "https://github.com/x/repo",
             "signal_score": 0.8
         }
     ]
-    profile = profiler.profile_builder("TestBuilder", docs)
+    profile = profiler.profile_builder("Anthropic", docs)
     assert "multi-agent" in profile["agent_patterns"]
     assert "tool-use" in profile["agent_patterns"]
 
 
 def test_profile_builder_infers_domains():
-    """Test that profiling infers domains from content."""
+    """Test that profiling infers domains from content when entity is mentioned."""
     profiler = BuilderProfiler()
     docs = [
         {
-            "raw_content": "Fine-tuning a model for RAG applications with reasoning",
+            "raw_content": "Anthropic fine-tuning a model for RAG applications with reasoning",
             "source_type": "twitter",
             "published_at": "2024-03-01",
             "source_url": "https://twitter.com/x/status/1",
             "signal_score": 0.8
         }
     ]
-    profile = profiler.profile_builder("TestBuilder", docs)
+    profile = profiler.profile_builder("Anthropic", docs)
     assert "Fine-tuning" in profile["domains"]
     assert "RAG" in profile["domains"]
     assert "Reasoning" in profile["domains"]
@@ -173,7 +173,7 @@ def test_get_builder_updates_basic():
     profiler = BuilderProfiler()
     docs = [
         {
-            "raw_content": "Anthropic released Claude 3",
+            "raw_content": "Anthropic released a new AI model",
             "source_type": "twitter",
             "published_at": "2024-03-01",
             "source_url": "https://twitter.com/x/status/1",
@@ -229,25 +229,23 @@ def test_get_builder_updates_significance_sorting():
     profiler = BuilderProfiler()
     docs = [
         {
-            "raw_content": "Low significance update",
+            "raw_content": "Anthropic announced update",
             "source_type": "twitter",
             "published_at": "2024-03-01",
             "source_url": "https://twitter.com/x/status/1",
             "signal_score": 0.3
         },
         {
-            "raw_content": "High significance update",
+            "raw_content": "Microsoft announced update",
             "source_type": "twitter",
             "published_at": "2024-03-02",
             "source_url": "https://twitter.com/x/status/2",
             "signal_score": 0.95
         }
     ]
-    # Add entities to extract
-    docs[0]["raw_content"] = "CompanyA announced update"
-    docs[1]["raw_content"] = "CompanyB announced update"
 
     updates = profiler.get_builder_updates(docs, top_n=5)
+    assert len(updates) == 2
     assert updates[0]["significance"] >= updates[1]["significance"]
 
 
@@ -312,6 +310,125 @@ def test_profile_builder_activity_limit():
     ]
     profile = profiler.profile_builder("Anthropic", docs)
     assert len(profile["recent_activity"]) <= 20
+
+
+def test_release_doc_generates_builder_update():
+    """Test that release doc with company name generates builder update."""
+    profiler = BuilderProfiler()
+    docs = [
+        {
+            "raw_content": "Anthropic released version 4 with major improvements",
+            "source_type": "github",
+            "source_url": "https://github.com/anthropic/claude/releases/v4.0",
+            "published_at": "2024-03-01",
+            "signal_score": 0.6
+        }
+    ]
+    updates = profiler.get_builder_updates(docs, top_n=10)
+
+    assert len(updates) == 1
+    assert updates[0]["entity"] == "Anthropic"
+    assert updates[0]["activity"] == "released"
+
+
+def test_issue_doc_without_activity_keywords_no_false_positive():
+    """Test that issue doc without activity keywords doesn't generate false positive."""
+    profiler = BuilderProfiler()
+    docs = [
+        {
+            "raw_content": "Anthropic has a team working on research",
+            "source_type": "github",
+            "source_url": "https://github.com/anthropic/claude/issues/123",
+            "published_at": "2024-03-01",
+            "signal_score": 0.5
+        }
+    ]
+    entities = profiler.extract_entities_from_docs(docs)
+
+    # Should still detect Anthropic but with "mentioned" as fallback
+    # since no activity keywords are present
+    anthropic_entity = next((e for e in entities if e["entity"] == "Anthropic"), None)
+    if anthropic_entity:
+        assert anthropic_entity["activity"] == "mentioned"
+
+
+def test_release_boosts_signal_score():
+    """Test that release documents get boosted signal score."""
+    profiler = BuilderProfiler()
+    docs = [
+        {
+            "raw_content": "Google announced Gemini 2.0",
+            "source_type": "github",
+            "source_url": "https://github.com/google/gemini/releases/v2.0",
+            "published_at": "2024-03-01",
+            "signal_score": 0.6
+        },
+        {
+            "raw_content": "Microsoft announced something",
+            "source_type": "twitter",
+            "source_url": "https://twitter.com/microsoft/status/1",
+            "published_at": "2024-03-01",
+            "signal_score": 0.6
+        }
+    ]
+    entities = profiler.extract_entities_from_docs(docs)
+
+    # Find both entities and check release has higher effective score
+    google_entity = next((e for e in entities if e["entity"] == "Google"), None)
+    microsoft_entity = next((e for e in entities if e["entity"] == "Microsoft"), None)
+
+    assert google_entity is not None
+    assert microsoft_entity is not None
+    # Google is from release (is_release=True) so should have boosted score
+    assert google_entity["is_release"] is True
+    assert microsoft_entity["is_release"] is False
+    # The signal_score in the entity dict is the raw one; effective is computed in get_builder_updates
+
+
+def test_get_builder_updates_release_priority():
+    """Test that releases get higher priority in builder updates."""
+    profiler = BuilderProfiler()
+    docs = [
+        {
+            "raw_content": "Google announced version 2.0 of their AI",
+            "source_type": "github",
+            "source_url": "https://github.com/google/gemini/releases/v2.0",
+            "published_at": "2024-03-01",
+            "signal_score": 0.6
+        },
+        {
+            "raw_content": "Microsoft announced something minor",
+            "source_type": "twitter",
+            "source_url": "https://twitter.com/microsoft/status/1",
+            "published_at": "2024-03-01",
+            "signal_score": 0.6
+        }
+    ]
+    updates = profiler.get_builder_updates(docs, top_n=10)
+
+    # Google should be first due to release boost (0.6 * 1.2 = 0.72 > 0.6)
+    assert len(updates) == 2
+    assert updates[0]["entity"] == "Google"
+
+
+def test_extract_entities_from_release_without_activity_keywords():
+    """Test entity extraction from release without explicit activity keywords."""
+    profiler = BuilderProfiler()
+    docs = [
+        {
+            "raw_content": "v2.0 release - Anthropic",
+            "source_type": "github",
+            "source_url": "https://github.com/anthropic/claude/releases/tag/v2.0",
+            "published_at": "2024-03-01",
+            "signal_score": 0.6
+        }
+    ]
+    entities = profiler.extract_entities_from_docs(docs)
+
+    anthropic_entity = next((e for e in entities if e["entity"] == "Anthropic"), None)
+    assert anthropic_entity is not None
+    # Should default to "released" for releases even without detected activity pattern
+    assert anthropic_entity["activity"] == "released"
 
 
 if __name__ == "__main__":

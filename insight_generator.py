@@ -1,67 +1,21 @@
 """
 Insight Generation System - LLM-based text insights generator
+Uses shared LLMClient from utils
 """
 import os
-import json
+import sys
 from typing import List, Dict, Optional
 
-class LLMClient:
-    """LLM Client - Supports DeepSeek and OpenAI providers"""
+# Add parent directory to path for config import
+sys.path.insert(0, os.path.dirname(__file__))
+try:
+    from config import DEEPSEEK_API_KEY, LLM_CONFIG
+except ImportError:
+    DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY", "")
+    LLM_CONFIG = {}
 
-    def __init__(self, provider: str = "deepseek", model: str = None):
-        self.provider = provider.lower()
-
-        if self.provider == "deepseek":
-            self.model = model or "deepseek-chat"
-            self.api_key = os.getenv("DEEPSEEK_API_KEY", "")
-            self.base_url = "https://api.deepseek.com"
-        else:
-            self.model = model or "gpt-4o-mini"
-            self.api_key = os.getenv("OPENAI_API_KEY", "")
-            self.base_url = "https://api.openai.com/v1"
-
-    def chat(self, messages: list, temperature: float = 0.7) -> str:
-        """Call LLM."""
-        try:
-            if self.provider == "deepseek":
-                return self._call_deepseek(messages, temperature)
-            else:
-                return self._call_openai(messages, temperature)
-        except Exception as e:
-            return f"[LLM Error: {e}]"
-
-    def _call_deepseek(self, messages: list, temperature: float) -> str:
-        """Call DeepSeek API"""
-        import requests
-
-        url = f"{self.base_url}/chat/completions"
-        headers = {
-            "Authorization": f"Bearer {self.api_key}",
-            "Content-Type": "application/json"
-        }
-
-        data = {
-            "model": self.model,
-            "messages": messages,
-            "temperature": temperature
-        }
-
-        response = requests.post(url, headers=headers, json=data, timeout=(30, 120))
-
-        if response.status_code == 200:
-            json_data = response.json()
-            return json_data["choices"][0]["message"]["content"]
-        else:
-            raise Exception(f"API error: {response.status_code}")
-
-    def _call_openai(self, messages: list, temperature: float) -> str:
-        """Call OpenAI API"""
-        from openai import OpenAI
-        client = OpenAI(api_key=self.api_key, base_url=self.base_url)
-        response = client.chat.completions.create(
-            model=self.model, messages=messages, temperature=temperature
-        )
-        return response.choices[0].message.content
+# Import shared LLM client with retry and backoff
+from utils.llm_client import LLMClient
 
 
 class InsightGenerator:

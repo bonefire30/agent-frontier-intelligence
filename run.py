@@ -1,13 +1,16 @@
 """AFI Entry Point"""
 import argparse
+import time
+from datetime import datetime
 from pipeline.workflow import create_workflow
 from output.query_cli import QueryCLI
-from datetime import datetime
 
 
 def run_weekly_memo():
-    """Run weekly frontier memo generation"""
-    print(f"AFI Weekly Memo Generation - {datetime.now().strftime('%Y-%m-%d')}")
+    """Run weekly frontier memo generation with progress output."""
+    print(f"AFI Weekly Memo - {datetime.now().strftime('%Y-%m-%d %H:%M')}")
+    print("=" * 60)
+
     workflow = create_workflow()
     initial_state = {
         "topic": "Agent Engineering Frontier",
@@ -20,9 +23,77 @@ def run_weekly_memo():
         "weekly_memo": "",
         "error": ""
     }
-    result = workflow.invoke(initial_state)
-    print("\n" + result["weekly_memo"])
-    return result
+
+    start_time = time.time()
+
+    # Run each stage separately with progress output
+    print("\n[1/6] collect       - Collecting from GitHub/Twitter...")
+
+    # Stage 1: Collect
+    stage_start = time.time()
+    from pipeline.nodes import collect_node
+    state = collect_node(initial_state)
+    collect_time = time.time() - stage_start
+    docs_count = len(state.get("collected_docs", []))
+    print(f"       -> Collected {docs_count} docs in {collect_time:.1f}s")
+
+    # Stage 2: Normalize
+    print(f"\n[2/6] normalize     - Deduplicating...")
+    stage_start = time.time()
+    from pipeline.nodes import normalize_node
+    state = normalize_node(state)
+    norm_time = time.time() - stage_start
+    norm_count = len(state.get("normalized_docs", []))
+    print(f"       -> Deduplicated to {norm_count} docs in {norm_time:.1f}s")
+
+    # Stage 3: Extract
+    print(f"\n[3/6] extract       - Extracting claims (LLM)...")
+    stage_start = time.time()
+    from pipeline.nodes import extract_node
+    state = extract_node(state)
+    extract_time = time.time() - stage_start
+    claims_count = len(state.get("extracted_claims", []))
+    print(f"       -> Extracted {claims_count} claims in {extract_time:.1f}s")
+
+    # Stage 4: Analyze
+    print(f"\n[4/6] analyze       - Detecting frontier topics...")
+    stage_start = time.time()
+    from pipeline.nodes import analyze_node
+    state = analyze_node(state)
+    analyze_time = time.time() - stage_start
+    topics_count = len(state.get("frontier_topics", []))
+    print(f"       -> Found {topics_count} frontier topics in {analyze_time:.1f}s")
+
+    # Stage 5: Generate Insights
+    print(f"\n[5/6] generate_insights - Generating insights (LLM)...")
+    stage_start = time.time()
+    from pipeline.nodes import generate_insights_node
+    state = generate_insights_node(state)
+    insights_time = time.time() - stage_start
+    summary_len = len(state.get("weekly_summary", "") or "")
+    briefs_count = len(state.get("topic_briefs", []))
+    deep_count = len(state.get("deep_analysis", []))
+    print(f"       -> A类摘要{summary_len}字, B类{briefs_count}条, C类{deep_count}条 in {insights_time:.1f}s")
+
+    # Stage 6: Output
+    print(f"\n[6/6] output        - Generating weekly memo...")
+    stage_start = time.time()
+    from pipeline.nodes import output_node
+    state = output_node(state)
+    output_time = time.time() - stage_start
+    print(f"       -> Generated in {output_time:.1f}s")
+
+    total_time = time.time() - start_time
+    print("\n" + "=" * 60)
+    print(f"Total time: {total_time:.1f}s ({total_time/60:.1f} min)")
+
+    memo = state.get("weekly_memo", "")
+    if memo:
+        print("\n" + memo)
+    else:
+        print("\nWarning: No memo generated. Check errors above.")
+
+    return state
 
 
 def run_query(args=None):
@@ -31,29 +102,293 @@ def run_query(args=None):
     cli.run(args)
 
 
+def run_extract(args):
+    """
+    Run extract stage independently (decoupled from collect).
+    Reads raw tweets from a state file produced by collect.
+    """
+    import json
+
+    print(f"AFI Extract - {datetime.now().strftime('%Y-%m-%d %H:%M')}")
+    print("=" * 60)
+
+    state_file = args.state
+    if not state_file:
+        print("Error: --state is required")
+        return
+
+    # Load state file
+    try:
+        with open(state_file, encoding="utf-8") as f:
+            state_payload = json.load(f)
+        files = state_payload.get("files", [])
+        print(f"\nLoaded state from: {state_file}")
+        print(f"       -> {len(files)} raw tweet files")
+    except (FileNotFoundError, json.JSONDecodeError) as e:
+        print(f"Error: failed to load state file: {e}")
+        return
+
+    initial_state = {
+        "topic": "Agent Engineering Frontier",
+        "run_id": f"extract-{datetime.now().strftime('%Y%m%d%H%M')}",
+        "raw_tweet_files": files,
+        "collected_docs": [],
+        "normalized_docs": [],
+        "extracted_claims": [],
+        "frontier_topics": [],
+        "weekly_memo": "",
+        "error": ""
+    }
+
+    start_time = time.time()
+
+    print(f"\n[1/2] extract     - Extracting claims (LLM)...")
+    stage_start = time.time()
+    from pipeline.nodes import extract_node
+    state = extract_node(initial_state)
+    extract_time = time.time() - stage_start
+    claims_count = len(state.get("extracted_claims", []))
+    print(f"       -> Extracted {claims_count} claims in {extract_time:.1f}s")
+
+    print(f"\n[2/2] analyze     - Detecting frontier topics...")
+    stage_start = time.time()
+    from pipeline.nodes import analyze_node
+    state = analyze_node(state)
+    analyze_time = time.time() - stage_start
+    topics_count = len(state.get("frontier_topics", []))
+    print(f"       -> Found {topics_count} frontier topics in {analyze_time:.1f}s")
+
+    total_time = time.time() - start_time
+    print("\n" + "=" * 60)
+    print(f"Total time: {total_time:.1f}s ({total_time/60:.1f} min)")
+    return state
+
+
+def run_collect(args):
+    """Run collect stage - fetches and persists new documents."""
+    print(f"AFI Collect - {datetime.now().strftime('%Y-%m-%d %H:%M')}")
+    print("=" * 60)
+
+    initial_state = {
+        "topic": "Agent Engineering Frontier",
+        "run_id": f"collect-{datetime.now().strftime('%Y%m%d%H%M')}",
+        "incremental": getattr(args, "incremental", False),
+        "force": getattr(args, "force", False),
+        "collected_docs": [],
+        "normalized_docs": [],
+        "extracted_claims": [],
+        "frontier_topics": [],
+        "weekly_memo": "",
+        "error": ""
+    }
+
+    start_time = time.time()
+    print("\n[1/4] collect     - Collecting from GitHub/Twitter...")
+    stage_start = time.time()
+    from pipeline.nodes import collect_node
+    state = collect_node(initial_state)
+    collect_time = time.time() - stage_start
+    docs_count = len(state.get("collected_docs", []))
+    print(f"       -> Collected {docs_count} docs in {collect_time:.1f}s")
+
+    print(f"\n[2/4] normalize   - Deduplicating...")
+    stage_start = time.time()
+    from pipeline.nodes import normalize_node
+    state = normalize_node(state)
+    norm_time = time.time() - stage_start
+    norm_count = len(state.get("normalized_docs", []))
+    print(f"       -> Deduplicated to {norm_count} docs in {norm_time:.1f}s")
+
+    print(f"\n[3/4] extract     - Extracting claims (LLM)...")
+    stage_start = time.time()
+    from pipeline.nodes import extract_node
+    state = extract_node(state)
+    extract_time = time.time() - stage_start
+    claims_count = len(state.get("extracted_claims", []))
+    print(f"       -> Extracted {claims_count} claims in {extract_time:.1f}s")
+
+    print(f"\n[4/4] analyze     - Detecting frontier topics...")
+    stage_start = time.time()
+    from pipeline.nodes import analyze_node
+    state = analyze_node(state)
+    analyze_time = time.time() - stage_start
+    topics_count = len(state.get("frontier_topics", []))
+    print(f"       -> Found {topics_count} frontier topics in {analyze_time:.1f}s")
+
+    total_time = time.time() - start_time
+    print("\n" + "=" * 60)
+    print(f"Total time: {total_time:.1f}s ({total_time/60:.1f} min)")
+    return state
+
+
+def run_analyze(args):
+    """Run analyze stage - generates insights from DB or fresh."""
+    print(f"AFI Analyze - {datetime.now().strftime('%Y-%m-%d %H:%M')}")
+    print("=" * 60)
+
+    initial_state = {
+        "topic": "Agent Engineering Frontier",
+        "run_id": f"analyze-{datetime.now().strftime('%Y%m%d%H%M')}",
+        "from_db": getattr(args, "from_db", False),
+        "fresh": getattr(args, "fresh", False),
+        "collected_docs": [],
+        "normalized_docs": [],
+        "extracted_claims": [],
+        "frontier_topics": [],
+        "weekly_memo": "",
+        "error": ""
+    }
+
+    start_time = time.time()
+
+    print(f"\n[1/4] analyze     - Analyzing topics...")
+    stage_start = time.time()
+    from pipeline.nodes import analyze_node
+    state = analyze_node(initial_state)
+    analyze_time = time.time() - stage_start
+    topics_count = len(state.get("frontier_topics", []))
+    print(f"       -> Analyzed {topics_count} topics in {analyze_time:.1f}s")
+
+    print(f"\n[2/4] insights    - Generating insights (LLM)...")
+    stage_start = time.time()
+    from pipeline.nodes import generate_insights_node
+    state = generate_insights_node(state)
+    insights_time = time.time() - stage_start
+    summary_len = len(state.get("weekly_summary", "") or "")
+    briefs_count = len(state.get("topic_briefs", []))
+    deep_count = len(state.get("deep_analysis", []))
+    print(f"       -> A类摘要{summary_len}字, B类{briefs_count}条, C类{deep_count}条 in {insights_time:.1f}s")
+
+    print(f"\n[3/4] output      - Generating memo...")
+    stage_start = time.time()
+    from pipeline.nodes import output_node
+    state = output_node(state)
+    output_time = time.time() - stage_start
+    print(f"       -> Generated in {output_time:.1f}s")
+
+    total_time = time.time() - start_time
+    print("\n" + "=" * 60)
+    print(f"Total time: {total_time:.1f}s ({total_time/60:.1f} min)")
+
+    memo = state.get("weekly_memo", "")
+    if memo:
+        print("\n" + memo)
+    else:
+        print("\nWarning: No memo generated. Check errors above.")
+
+    return state
+
+
+def run_db_query(args):
+    """Query the database directly without running pipeline."""
+    from storage import DocStore, ClaimStore, TopicStore, MemoStore
+    from storage.topic_store import iso_week_id
+
+    if args.topic:
+        keyword = " ".join(args.topic)
+        print(f"\nSearching claims for: {keyword}")
+        print("=" * 60)
+        try:
+            claims = ClaimStore.search(keyword, limit=args.limit)
+            print(f"Found {len(claims)} claims:\n")
+            for c in claims:
+                print(f"[{c.get('sentiment', '?')}] {c.get('subject', '?')}: {c.get('content', '')[:100]}")
+                print(f"  novelty={c.get('novelty', '?')} | {c.get('created_at', '')}")
+                print()
+        except Exception as e:
+            print(f"Error: {e}")
+
+    elif args.person:
+        name = " ".join(args.person)
+        print(f"\nSearching claims for person: {name}")
+        print("=" * 60)
+        try:
+            claims = ClaimStore.search(name, limit=args.limit)
+            filtered = [c for c in claims if name.lower() in c.get("subject", "").lower()]
+            print(f"Found {len(filtered)} claims for {name}:\n")
+            for c in filtered:
+                print(f"[{c.get('sentiment', '?')}] {c.get('content', '')[:100]}")
+                print(f"  novelty={c.get('novelty', '?')} | {c.get('created_at', '')}")
+                print()
+        except Exception as e:
+            print(f"Error: {e}")
+
+    elif args.week:
+        week_id = args.week
+        print(f"\nMemo for {week_id}:")
+        print("=" * 60)
+        try:
+            memo = MemoStore.load(week_id)
+            if memo:
+                print(f"Topic: {memo.get('topic', '?')}")
+                print(f"\nSummary:\n{memo.get('summary', '(no summary)')}")
+                print(f"\nMemo:\n{memo.get('memo_content', '(no content)')}")
+            else:
+                print(f"No memo found for {week_id}")
+        except Exception as e:
+            print(f"Error: {e}")
+
+    else:
+        # List recent memos
+        print("\nRecent weekly memos:")
+        print("=" * 60)
+        try:
+            memos = MemoStore.list_memos(limit=args.limit)
+            for m in memos:
+                week = m.get("week_id", "?")
+                summary = m.get("summary", "(no summary)")[:80]
+                briefs = len(m.get("topic_briefs", []))
+                print(f"  {week}: {summary}... ({briefs} briefs)")
+        except Exception as e:
+            print(f"Error: {e}")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Agent Frontier Intelligence")
     subparsers = parser.add_subparsers(dest="command", help="Commands")
 
     # weekly subcommand
-    subparsers.add_parser("weekly", help="Generate weekly frontier memo")
+    subparsers.add_parser("weekly", help="Generate weekly frontier memo (full pipeline)")
+
+    # collect subcommand
+    collect_parser = subparsers.add_parser("collect", help="Collect and process new documents")
+    collect_parser.add_argument("--incremental", action="store_true",
+                                help="Only collect new documents (skip existing)")
+    collect_parser.add_argument("--force", action="store_true",
+                                help="Force re-collection even if files already exist")
+
+    # extract subcommand (decoupled from collect)
+    extract_parser = subparsers.add_parser("extract", help="Extract claims from collected raw tweets")
+    extract_parser.add_argument("--state", required=True,
+                                help="Path to state file from collect (e.g. .afi/state/collect_20260403T103000.json)")
+
+    # analyze subcommand
+    analyze_parser = subparsers.add_parser("analyze", help="Analyze and generate memo")
+    analyze_parser.add_argument("--from-db", action="store_true",
+                               help="Load historical data from DB before analyzing")
+    analyze_parser.add_argument("--fresh", action="store_true",
+                               help="Force fresh analysis ignoring DB state")
 
     # query subcommand
-    query_parser = subparsers.add_parser("query", help="Query builder or topic")
-    query_parser.add_argument("--person", nargs="+", help="Query builder by name")
-    query_parser.add_argument("--topic", nargs="+", help="Query topic by name")
+    query_parser = subparsers.add_parser("query", help="Query stored intelligence")
+    query_parser.add_argument("--topic", nargs="+", help="Search claims by topic keyword")
+    query_parser.add_argument("--person", nargs="+", help="Search claims by person/entity name")
+    query_parser.add_argument("--week", help="Show memo for specific week (e.g., 2026-W14)")
+    query_parser.add_argument("--limit", type=int, default=20,
+                            help="Maximum results to return (default 20)")
 
     args = parser.parse_args()
 
     if args.command == "weekly":
         run_weekly_memo()
+    elif args.command == "collect":
+        run_collect(args)
+    elif args.command == "extract":
+        run_extract(args)
+    elif args.command == "analyze":
+        run_analyze(args)
     elif args.command == "query":
-        if args.person:
-            run_query(["--person"] + args.person)
-        elif args.topic:
-            run_query(["--topic"] + args.topic)
-        else:
-            print("Usage: afi query --person <name> | --topic <topic>")
+        run_db_query(args)
     else:
         parser.print_help()
 

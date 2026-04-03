@@ -1,6 +1,7 @@
 """
 Builder Profiler Module
 Tracks entity/builder activities and builds profiles from intelligence documents
+Prioritizes releases as the most signal-rich data source
 """
 
 import re
@@ -160,29 +161,40 @@ class BuilderProfiler:
                 continue
 
             raw_lower = raw_content.lower()
+            source_type = doc.get("source_type", "")
+            is_release = source_type == "github" and "/releases/" in doc.get("source_url", "")
 
             # Check for known companies
             for company in KNOWN_COMPANIES:
                 if company.lower() in raw_lower:
                     activity = self._detect_activity_type(raw_content, company)
+                    if not activity:
+                        # For releases without detected activity, use "released" as default
+                        activity = "released" if is_release else "mentioned"
                     entities.append({
                         "entity": company,
-                        "activity": activity or "mentioned",
+                        "activity": activity,
                         "date": doc.get("published_at", ""),
                         "source": doc.get("source_url", ""),
-                        "source_type": doc.get("source_type", "unknown")
+                        "source_type": source_type,
+                        "signal_score": doc.get("signal_score", 0.5),
+                        "is_release": is_release
                     })
 
             # Check for known frameworks
             for framework in KNOWN_FRAMEWORKS:
                 if framework.lower() in raw_lower:
                     activity = self._detect_activity_type(raw_content, framework)
+                    if not activity:
+                        activity = "released" if is_release else "used"
                     entities.append({
                         "entity": framework,
-                        "activity": activity or "used",
+                        "activity": activity,
                         "date": doc.get("published_at", ""),
                         "source": doc.get("source_url", ""),
-                        "source_type": doc.get("source_type", "unknown")
+                        "source_type": source_type,
+                        "signal_score": doc.get("signal_score", 0.5),
+                        "is_release": is_release
                     })
 
         return entities
@@ -190,6 +202,7 @@ class BuilderProfiler:
     def get_builder_updates(self, docs: List[Dict], top_n: int = 10) -> List[Dict]:
         """
         Get key builder updates for the weekly memo.
+        Prioritizes releases as the most signal-rich source.
 
         Args:
             docs: List of intelligence documents
@@ -204,37 +217,45 @@ class BuilderProfiler:
         # Extract all entities from docs
         entities = self.extract_entities_from_docs(docs)
 
+        if not entities:
+            return []
+
         # Deduplicate and aggregate by entity
+        # Priority: releases > other sources, higher signal_score wins
         entity_activities: Dict[str, Dict] = {}
         for entity_data in entities:
             entity = entity_data["entity"]
-            signal_score = 0.5
+            signal_score = entity_data.get("signal_score", 0.5)
+            is_release = entity_data.get("is_release", False)
 
-            # Find signal score from source doc
-            for doc in docs:
-                if entity_data["source"] == doc.get("source_url", ""):
-                    signal_score = doc.get("signal_score", 0.5)
-                    break
+            # Boost signal score for releases (they are more reliable)
+            effective_score = signal_score * 1.2 if is_release else signal_score
 
             if entity not in entity_activities:
                 entity_activities[entity] = {
                     "entity": entity,
                     "activity": entity_data["activity"],
                     "date": entity_data["date"],
-                    "significance": signal_score,
+                    "significance": effective_score,
                     "source": entity_data["source"],
-                    "source_type": entity_data["source_type"]
+                    "source_type": entity_data["source_type"],
+                    "is_release": is_release
                 }
             else:
-                # Update if higher signal score
-                if signal_score > entity_activities[entity]["significance"]:
-                    entity_activities[entity]["significance"] = signal_score
+                # Update if higher effective signal score
+                if effective_score > entity_activities[entity]["significance"]:
+                    entity_activities[entity]["significance"] = effective_score
                     entity_activities[entity]["activity"] = entity_data["activity"]
                     entity_activities[entity]["date"] = entity_data["date"]
+                    entity_activities[entity]["is_release"] = is_release
 
         # Sort by significance and return top_n
         updates = list(entity_activities.values())
         updates.sort(key=lambda x: x.get("significance", 0), reverse=True)
+
+        # Remove internal fields before returning
+        for update in updates:
+            update.pop("is_release", None)
 
         return updates[:top_n]
 
@@ -285,7 +306,7 @@ class BuilderProfiler:
             "Agent": ["agent", "agentic", "autonomous", "multi-agent"],
             "Vision": ["vision", "image", "multimodal", "visual"],
             "Audio": ["audio", "speech", "voice", "asr"],
-            "Fine-tuning": ["fine-tune", "finetuning", "training", "lora"],
+            "Fine-tuning": ["fine-tune", "fine-tuning", "finetuning", "training", "lora"],
             "Embedding": ["embedding", "embeddings", "vector"],
             "Safety": ["safety", "rlhf", "constitutional ai", "alignment"],
             "Evaluation": ["benchmark", "evaluation", "评估", "evals"]

@@ -19,16 +19,33 @@ from analysis.frontier_detector import FrontierTopicDetector
 from analysis.analyzer import TopicAnalyzer
 from analysis.builder_profiler import BuilderProfiler
 from analysis.evolution_tracker import EvolutionTracker
-from insight_generator import InsightGenerator, LLMClient
+from insight_generator import InsightGenerator
+from utils.llm_client import LLMClient
 from output.weekly_memo import WeeklyMemoGenerator
 from pipeline.state import AFIState
+from storage.raw_tweet_store import RawTweetStore
+from storage.doc_store import make_doc_id
 
 # Import config for Twitter settings
 try:
-    from config import TWITTER_COOKIE, TWITTER_CONFIG
+    from config import TWITTER_COOKIE, TWITTER_CONFIG, TWITTER_KEYWORDS
 except ImportError:
     TWITTER_COOKIE = os.getenv("TWITTER_COOKIE", "")
     TWITTER_CONFIG = {"target_count": 50, "min_per_keyword": 10, "max_keywords": 10}
+    TWITTER_KEYWORDS = []
+
+# Import storage (lazy init to avoid import errors when DB unavailable)
+_storage = None
+
+
+def _get_storage():
+    """Lazy-load storage to avoid circular imports."""
+    global _storage
+    if _storage is None:
+        from storage import DocStore, ClaimStore, TopicStore, MemoStore
+        _storage = {"doc_store": DocStore, "claim_store": ClaimStore,
+                    "topic_store": TopicStore, "memo_store": MemoStore}
+    return _storage
 
 
 class TwitterCollector:
@@ -61,8 +78,25 @@ class TwitterCollector:
 
         try:
             # Import here to avoid dependency issues if not available
-            sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(__file__)), "information-process", "twitter"))
+            # information-process is a sibling of agent-frontier-intelligence, not inside it
+            afi_root = os.path.dirname(os.path.dirname(__file__))  # AFI project root
+            workspace_root = os.path.dirname(afi_root)  # claudeCodeWorkSpace/
+            twitter_path = os.path.join(workspace_root, "information-process", "twitter")
+            sys.path.insert(0, twitter_path)
             from main import TwitterKeywordSearch
+
+            # Monkey-patch _log to handle Windows GBK encoding issues with emoji
+            _original_log = TwitterKeywordSearch._log
+            def _safe_log(self, level, msg):
+                try:
+                    _original_log(self, level, msg)
+                except UnicodeEncodeError:
+                    # On Windows, print may fail with GBK codec on emoji
+                    timestamp = __import__('datetime').datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                    safe_msg = msg.encode('ascii', 'replace').decode('ascii') if isinstance(msg, str) else msg
+                    safe_icon = {"INFO": "[i]", "WARN": "[!]", "ERROR": "[X]", "SUCCESS": "[OK]", "RATE": "[~]"}.get(level, "*")
+                    print(f"[{timestamp}] [{level}] {safe_icon} {safe_msg}")
+            TwitterKeywordSearch._log = _safe_log
 
             documents = []
             crawler = TwitterKeywordSearch(saveFileName="afi_twitter_temp", cookie_str=self.cookie_str)
@@ -75,7 +109,7 @@ class TwitterCollector:
                         csv_path = f"./afi_twitter_temp.csv"
                         if os.path.exists(csv_path):
                             import pandas as pd
-                            df = pd.read_csv(csv_path)
+                            df = pd.read_csv(csv_path, encoding='utf_8_sig')
                             for _, row in df.iterrows():
                                 doc = self._convert_tweet_to_document(keyword, row)
                                 if doc:
@@ -147,15 +181,21 @@ class TwitterCollector:
 
 def collect_node(state: AFIState) -> AFIState:
     """
-    Collection node - Collects intelligence from Twitter and GitHub.
+    Collection node - Collects intelligence from Twitter and GitHub,
+    persists raw tweets to local filesystem, and writes a state file
+    for the extract stage.
 
     Args:
         state: Current AFI state
+        state["incremental"]: if True, only collect new docs (skip already-collected)
 
     Returns:
-        Updated state with collected_docs
+        Updated state with:
+        - collected_docs: doc dicts (backward compat with existing pipeline)
+        - raw_tweet_files: list of saved file paths
+        - state_file: path to the state file written
     """
-    twitter_docs = TwitterCollector().collect()
+    twitter_docs = TwitterCollector(keywords=TWITTER_KEYWORDS).collect()
     github_docs = GitHubCollector().collect()
 
     all_docs = twitter_docs + github_docs
@@ -164,8 +204,78 @@ def collect_node(state: AFIState) -> AFIState:
     if not state.get("run_id"):
         state["run_id"] = f"run-{uuid.uuid4().hex[:12]}"
 
+    # Save raw tweets to filesystem (Twitter only for now)
+    raw_store = RawTweetStore()
+    date_str = datetime.now().strftime("%Y-%m-%d")
+    force = state.get("force", False)
+    saved_files = []
+
+    # Group twitter docs by keyword
+    keyword_tweets: Dict[str, List[Dict]] = {}
+    for doc in twitter_docs:
+        keywords = doc.get("topic_candidates", [])
+        content = doc.get("raw_content", "")
+        for kw in keywords:
+            if kw not in keyword_tweets:
+                keyword_tweets[kw] = []
+            keyword_tweets[kw].append({
+                "posted_at": doc.get("published_at", "").isoformat() if doc.get("published_at") else "",
+                "content": content,
+                "likes": doc.get("likes", 0),
+                "retweets": doc.get("retweets", 0),
+            })
+
+    for keyword, tweets in keyword_tweets.items():
+        try:
+            file_path = raw_store.save(keyword, tweets, date_str, force=force)
+            saved_files.append(file_path)
+        except OSError as e:
+            print(f"Warning: failed to save raw tweets for '{keyword}': {e}")
+
+    # Write state file for extract stage
+    import json
+    state_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), ".afi", "state")
+    os.makedirs(state_dir, exist_ok=True)
+    timestamp = datetime.now().strftime("%Y%m%dT%H%M%S")
+    state_file = os.path.join(state_dir, f"collect_{timestamp}.json")
+    state_payload = {
+        "files": saved_files,
+        "timestamp": timestamp,
+        "run_id": state.get("run_id"),
+    }
+    with open(state_file, "w", encoding="utf-8") as f:
+        json.dump(state_payload, f, indent=2)
+    print(f"       -> Raw tweets: {len(saved_files)} files, state: {state_file}")
+
+    # Persist to DB (degrade gracefully if DB unavailable)
+    new_docs_count = 0
+    skipped_count = 0
+    try:
+        storage = _get_storage()
+        doc_store = storage["doc_store"]
+
+        for doc in all_docs:
+            try:
+                # Check if already exists (for incremental mode)
+                if state.get("incremental") and doc.get("doc_id"):
+                    if doc_store.exists(doc["doc_id"]):
+                        skipped_count += 1
+                        continue
+                doc_store.save(doc)
+                new_docs_count += 1
+            except Exception as e:
+                print(f"Warning: failed to persist doc: {e}")
+                continue
+    except Exception as e:
+        print(f"Warning: storage unavailable, skipping persist: {e}")
+
+    if new_docs_count > 0 or skipped_count > 0:
+        print(f"       -> Saved {new_docs_count} new docs to DB, skipped {skipped_count} existing")
+
     return {
-        "collected_docs": all_docs,
+        "collected_docs": all_docs,  # doc dicts for existing pipeline compatibility
+        "raw_tweet_files": saved_files,  # file paths for decoupled extract
+        "state_file": state_file,
         "status": "collected"
     }
 
@@ -192,27 +302,109 @@ def normalize_node(state: AFIState) -> AFIState:
 
 def extract_node(state: AFIState) -> AFIState:
     """
-    Extraction node - Extracts claims from normalized documents.
+    Extraction node - Extracts claims from documents using batch processing.
+    Supports two modes:
+    - File mode: state["raw_tweet_files"] contains file paths (decoupled collect)
+    - Memory mode: state["normalized_docs"] contains doc dicts (existing pipeline)
+
+    Idempotency: skips docs whose doc_id already has claims in DB.
 
     Args:
-        state: Current AFI state with normalized_docs
+        state: Current AFI state
 
     Returns:
         Updated state with extracted_claims
     """
-    docs = state.get("normalized_docs", [])
     extractor = ClaimExtractor()
     all_claims = []
+    source_description = ""
 
-    for doc in docs:
+    # Check if we're in file mode (decoupled collect via raw_tweet_files)
+    raw_tweet_files = state.get("raw_tweet_files", [])
+    if raw_tweet_files and all(isinstance(f, str) for f in raw_tweet_files):
+        # File mode: load from state files
+        raw_store = RawTweetStore()
+        tweets = raw_store.load(raw_tweet_files)
+        source_description = f"{len(raw_tweet_files)} files ({len(tweets)} tweets)"
+        print(f"       -> Loading tweets from {source_description}")
+
+        # Convert tweets to doc dicts for processing
+        docs = []
+        for tweet in tweets:
+            content = tweet.get("content", "")
+            if content:
+                docs.append({
+                    "doc_id": make_doc_id("twitter", content[:200]),
+                    "raw_content": content,
+                    "source_type": "twitter",
+                    "keyword": tweet.get("keyword", ""),
+                })
+    else:
+        # Memory mode (existing pipeline): use normalized_docs
+        docs = state.get("normalized_docs", [])
+        source_description = f"{len(docs)} docs"
+        print(f"       -> Processing {source_description} from memory")
+
+    # Filter out docs that already have claims in DB (idempotency)
+    docs_to_process = []
+    skipped_already_extracted = 0
+    try:
+        storage = _get_storage()
+        claim_store = storage["claim_store"]
+        for doc in docs:
+            doc_id = doc.get("doc_id", "")
+            if doc_id and claim_store.get_by_doc_id(doc_id):
+                skipped_already_extracted += 1
+                continue
+            docs_to_process.append(doc)
+    except Exception as e:
+        print(f"Warning: storage check unavailable, processing all: {e}")
+        docs_to_process = docs
+
+    if skipped_already_extracted > 0:
+        print(f"       -> Skipped {skipped_already_extracted} docs with existing claims")
+
+    # Collect all raw content for batch processing
+    raw_contents = []
+    for doc in docs_to_process:
         raw_content = doc.get("raw_content", "")
         if raw_content:
-            try:
-                claims = extractor.extract(raw_content)
+            raw_contents.append(raw_content)
+
+    # Batch extraction
+    if raw_contents:
+        try:
+            batch_results = extractor.extract_batch(raw_contents)
+            for claims in batch_results:
                 all_claims.extend(claims)
+        except Exception as e:
+            print(f"Batch extraction failed: {e}")
+            # Fallback to individual extraction
+            for doc in docs_to_process:
+                raw_content = doc.get("raw_content", "")
+                if raw_content:
+                    try:
+                        claims = extractor.extract(raw_content)
+                        all_claims.extend(claims)
+                    except Exception:
+                        continue
+
+    # Persist new claims to DB
+    saved_count = 0
+    try:
+        storage = _get_storage()
+        claim_store = storage["claim_store"]
+        for claim in all_claims:
+            try:
+                claim_store.save(claim)
+                saved_count += 1
             except Exception as e:
-                # Skip documents that fail extraction
-                continue
+                print(f"Warning: failed to persist claim: {e}")
+    except Exception as e:
+        print(f"Warning: storage unavailable, skipping claim persist: {e}")
+
+    if saved_count > 0:
+        print(f"       -> Saved {saved_count} claims to DB")
 
     return {
         "extracted_claims": all_claims,
@@ -221,10 +413,29 @@ def extract_node(state: AFIState) -> AFIState:
 
 
 def analyze_node(state: AFIState) -> AFIState:
-    """分析节点 - 关联、聚合、评分、趋势检测"""
+    """
+    Analysis node - Correlates, aggregates, scores, and detects trends.
+    If state["from_db"] is True, loads recent claims from DB to merge.
+    """
     docs = state.get("normalized_docs", [])
     claims = state.get("extracted_claims", [])
     frontier_topics = state.get("frontier_topics", [])
+
+    # Load historical claims from DB if --from-db
+    historical_claims = []
+    historical_topics = []
+    if state.get("from_db"):
+        try:
+            storage = _get_storage()
+            historical_claims = storage["claim_store"].get_recent(limit=500)
+            historical_topics = storage["topic_store"].load_recent(weeks=4)
+            print(f"       -> Loaded {len(historical_claims)} historical claims, "
+                  f"{len(historical_topics)} historical topics from DB")
+        except Exception as e:
+            print(f"Warning: failed to load from DB: {e}")
+
+    # Merge historical with new
+    all_claims = historical_claims + claims
 
     # 如果没有 frontier_topics，从 docs 生成
     if not frontier_topics:
@@ -234,21 +445,36 @@ def analyze_node(state: AFIState) -> AFIState:
     analyzer = TopicAnalyzer()
 
     # 关联 claims ↔ topics
-    topic_claims = analyzer.correlate_claims_with_topics(frontier_topics, claims)
+    topic_claims = analyzer.correlate_claims_with_topics(frontier_topics, all_claims)
 
     # 聚合相似 claims
-    aggregated_claims = analyzer.aggregate_claims(claims)
+    aggregated_claims = analyzer.aggregate_claims(all_claims)
 
     # 计算 topic 信号分
-    topic_scores = analyzer.calculate_topic_scores(frontier_topics, aggregated_claims, docs)
+    topic_scores = analyzer.calculate_topic_scores(
+        frontier_topics, aggregated_claims, docs
+    )
 
-    # 趋势检测（previous 从 state 获取，暂时用空列表）
+    # 趋势检测（previous from historical topics if available）
     previous_topics = state.get("previous_topic_scores", [])
+    if not previous_topics and historical_topics:
+        previous_topics = historical_topics
     trends = analyzer.detect_trends(topic_scores, previous_topics)
 
     # Builder updates
     profiler = BuilderProfiler()
     builder_updates = profiler.get_builder_updates(docs, top_n=10)
+
+    # Persist topics to DB
+    if topic_scores:
+        try:
+            storage = _get_storage()
+            from storage.topic_store import iso_week_id
+            week_id = iso_week_id()
+            storage["topic_store"].save(topic_scores, week_id=week_id)
+            print(f"       -> Saved {len(topic_scores)} topics to DB for {week_id}")
+        except Exception as e:
+            print(f"Warning: failed to persist topics: {e}")
 
     return {
         "frontier_topics": topic_scores,
@@ -291,7 +517,15 @@ def generate_insights_node(state: AFIState) -> AFIState:
 
 
 def output_node(state: AFIState) -> AFIState:
-    """输出节点 - 生成周报"""
+    """
+    Output node - Generates weekly memo and persists it to DB.
+
+    Args:
+        state: Current AFI state with insights generated
+
+    Returns:
+        Updated state with weekly_memo
+    """
     memo_gen = WeeklyMemoGenerator()
 
     # 提取 EvolutionTracker 的推荐阅读和开放问题
@@ -316,6 +550,22 @@ def output_node(state: AFIState) -> AFIState:
         topic_briefs=state.get("topic_briefs", []),
         deep_analysis=state.get("deep_analysis", [])
     )
+
+    # Persist memo to DB
+    try:
+        storage = _get_storage()
+        from storage.memo_store import iso_week_id
+        week_id = iso_week_id()
+        storage["memo_store"].save(
+            week_id=week_id,
+            memo_content=memo,
+            summary=state.get("weekly_summary", ""),
+            topic_briefs=state.get("topic_briefs", []),
+            deep_analysis=state.get("deep_analysis", []),
+        )
+        print(f"       -> Saved memo to DB for {week_id}")
+    except Exception as e:
+        print(f"Warning: failed to persist memo: {e}")
 
     return {
         "weekly_memo": memo,

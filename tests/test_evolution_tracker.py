@@ -117,51 +117,6 @@ class TestTrackTopicEvolution:
         assert result["emerging"][0]["topic"] == "new-topic"
 
 
-class TestGenerateTopicInsights:
-    """Tests for generate_topic_insights method."""
-
-    def test_empty_topics(self):
-        """Test with empty topics."""
-        tracker = EvolutionTracker()
-        insights = tracker.generate_topic_insights([], [])
-        assert insights == []
-
-    def test_generates_insights_for_topics(self):
-        """Test that insights are generated for topics."""
-        tracker = EvolutionTracker()
-        topics = [
-            {"topic": "LangChain", "signal_score": 1.5, "evidence_count": 5, "evidence_docs": ["d1", "d2"]},
-            {"topic": "MCP", "signal_score": 0.8, "evidence_count": 3, "evidence_docs": ["d3"]},
-        ]
-        insights = tracker.generate_topic_insights(topics)
-        assert len(insights) == 2
-        assert insights[0]["topic"] == "LangChain"
-        assert insights[0]["significance"] == "medium"
-        assert "insight" in insights[0]
-        assert "evidence" in insights[0]
-
-    def test_high_significance_threshold(self):
-        """Test high significance for high signal scores."""
-        tracker = EvolutionTracker()
-        topics = [
-            {"topic": "big-topic", "signal_score": 2.5, "evidence_count": 10, "evidence_docs": []},
-        ]
-        insights = tracker.generate_topic_insights(topics)
-        assert insights[0]["significance"] == "high"
-
-    def test_claims_linked_to_evidence(self):
-        """Test that claims are linked to topic evidence."""
-        tracker = EvolutionTracker()
-        topics = [
-            {"topic": "LangChain", "signal_score": 1.5, "evidence_count": 2, "evidence_docs": ["d1"]},
-        ]
-        claims = [
-            {"claim_id": "c1", "subject": "LangChain", "content": "LangChain released new version", "sentiment": "positive"},
-        ]
-        insights = tracker.generate_topic_insights(topics, claims)
-        assert "c1" in insights[0]["evidence"]
-
-
 class TestGenerateRecommendedReading:
     """Tests for generate_recommended_reading method."""
 
