@@ -165,7 +165,7 @@ def run_extract(args):
 
 
 def run_collect(args):
-    """Run collect stage - fetches and persists new documents."""
+    """Run collect stage only - crawls tweets, saves to raw_tweets/, writes state file."""
     print(f"AFI Collect - {datetime.now().strftime('%Y-%m-%d %H:%M')}")
     print("=" * 60)
 
@@ -183,41 +183,19 @@ def run_collect(args):
     }
 
     start_time = time.time()
-    print("\n[1/4] collect     - Collecting from GitHub/Twitter...")
     stage_start = time.time()
     from pipeline.nodes import collect_node
     state = collect_node(initial_state)
     collect_time = time.time() - stage_start
-    docs_count = len(state.get("collected_docs", []))
-    print(f"       -> Collected {docs_count} docs in {collect_time:.1f}s")
-
-    print(f"\n[2/4] normalize   - Deduplicating...")
-    stage_start = time.time()
-    from pipeline.nodes import normalize_node
-    state = normalize_node(state)
-    norm_time = time.time() - stage_start
-    norm_count = len(state.get("normalized_docs", []))
-    print(f"       -> Deduplicated to {norm_count} docs in {norm_time:.1f}s")
-
-    print(f"\n[3/4] extract     - Extracting claims (LLM)...")
-    stage_start = time.time()
-    from pipeline.nodes import extract_node
-    state = extract_node(state)
-    extract_time = time.time() - stage_start
-    claims_count = len(state.get("extracted_claims", []))
-    print(f"       -> Extracted {claims_count} claims in {extract_time:.1f}s")
-
-    print(f"\n[4/4] analyze     - Detecting frontier topics...")
-    stage_start = time.time()
-    from pipeline.nodes import analyze_node
-    state = analyze_node(state)
-    analyze_time = time.time() - stage_start
-    topics_count = len(state.get("frontier_topics", []))
-    print(f"       -> Found {topics_count} frontier topics in {analyze_time:.1f}s")
+    files_count = len(state.get("raw_tweet_files", []))
+    state_file = state.get("state_file", "")
+    print(f"       -> Saved {files_count} raw tweet files in {collect_time:.1f}s")
+    print(f"       -> State: {state_file}")
 
     total_time = time.time() - start_time
     print("\n" + "=" * 60)
-    print(f"Total time: {total_time:.1f}s ({total_time/60:.1f} min)")
+    print(f"Collect done in {total_time:.1f}s")
+    print(f"\nNext: python run.py extract --state \"{state_file}\"")
     return state
 
 
