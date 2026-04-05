@@ -204,7 +204,8 @@ class ClaimExtractor:
         for attempt in range(3):
             try:
                 response = self.llm.chat([{"role": "user", "content": prompt}], temperature=0.3)
-                print(f"       -> LLM response (attempt {attempt+1}): len={len(response)}, preview={repr(response)[:80]}")
+                safe_preview = response[:80].encode('ascii', errors='replace').decode('ascii')
+                print(f"       -> LLM response (attempt {attempt+1}): len={len(response)}, preview={safe_preview}")
                 if not response or not response.strip():
                     # Empty response - retry
                     if attempt < 2:
