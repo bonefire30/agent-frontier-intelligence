@@ -64,17 +64,18 @@ GITHUB_CONFIG = {
 
 # ========== ArXiv Configuration ==========
 # ArXiv search keywords (research-oriented, separate from Twitter)
+# Keywords are intentionally narrow to avoid irrelevant papers (e.g. pulsar观测、量子蒙特卡洛)
 ARXIV_KEYWORDS = [
-    "AI agent",
-    "agentic AI",
-    "autonomous agent",
-    "large language model agent",
-    "multi-agent system",
+    "multi-agent LLM",
+    "agentic RAG",
+    "LLM agent planning",
+    "agentic AI framework",
     "MCP model context protocol",
-    "LangChain",
-    "LlamaIndex RAG",
-    "reasoning agent",
-    "tool use LLM",
+    "LLM tool use agent",
+    "multi-agent orchestration LLM",
+    "agent memory system",
+    "autonomous LLM agent",
+    "agent workflow orchestration",
 ]
 
 ARXIV_CONFIG = {
