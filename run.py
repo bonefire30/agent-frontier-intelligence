@@ -6,12 +6,17 @@ from pipeline.workflow import create_workflow
 from output.query_cli import QueryCLI
 
 
-def run_weekly_memo():
-    """Run weekly frontier memo generation with progress output."""
+def run_weekly_memo(from_db=False):
+    """Run weekly frontier memo generation with progress output.
+
+    Args:
+        from_db: If True, skip collect/normalize/extract stages and load
+                 all data from DB. Use this to re-generate insights from
+                 already-collected data without re-crawling.
+    """
     print(f"AFI Weekly Memo - {datetime.now().strftime('%Y-%m-%d %H:%M')}")
     print("=" * 60)
 
-    workflow = create_workflow()
     initial_state = {
         "topic": "Agent Engineering Frontier",
         "run_id": f"weekly-{datetime.now().strftime('%Y%m%d')}",
@@ -21,71 +26,112 @@ def run_weekly_memo():
         "extracted_claims": [],
         "frontier_topics": [],
         "weekly_memo": "",
-        "error": ""
+        "error": "",
+        "from_db": from_db,
     }
 
     start_time = time.time()
 
-    # Run each stage separately with progress output
-    print("\n[1/6] collect       - Collecting from GitHub/Twitter...")
+    if from_db:
+        # ---- from-db mode: skip collect/normalize/extract, go straight to analyze ----
+        print("\n[from-db mode] Skipping collect — using data already in DB")
+        print(f"       -> Use 'python run.py weekly' (without --from-db) to re-collect")
 
-    # Stage 1: Collect
-    stage_start = time.time()
-    from pipeline.nodes import collect_node
-    state = collect_node(initial_state)
-    collect_time = time.time() - stage_start
-    docs_count = len(state.get("collected_docs", []))
-    print(f"       -> Collected {docs_count} docs in {collect_time:.1f}s")
+        # Stage 1: Analyze (loads from DB via from_db flag)
+        print(f"\n[1/3] analyze       - Loading from DB...")
+        stage_start = time.time()
+        from pipeline.nodes import analyze_node
+        state = analyze_node(initial_state)
+        analyze_time = time.time() - stage_start
+        topics_count = len(state.get("frontier_topics", []))
+        print(f"       -> Loaded {topics_count} frontier topics in {analyze_time:.1f}s")
 
-    # Stage 2: Normalize
-    print(f"\n[2/6] normalize     - Deduplicating...")
-    stage_start = time.time()
-    from pipeline.nodes import normalize_node
-    state = normalize_node(state)
-    norm_time = time.time() - stage_start
-    norm_count = len(state.get("normalized_docs", []))
-    print(f"       -> Deduplicated to {norm_count} docs in {norm_time:.1f}s")
+        # Stage 2: Generate Insights
+        print(f"\n[2/3] generate_insights - Generating insights (LLM)...")
+        stage_start = time.time()
+        from pipeline.nodes import generate_insights_node
+        state = generate_insights_node(state)
+        insights_time = time.time() - stage_start
+        summary_len = len(state.get("weekly_summary", "") or "")
+        briefs_count = len(state.get("topic_briefs", []))
+        deep_count = len(state.get("deep_analysis", []))
+        print(f"       -> A类摘要{summary_len}字, B类{briefs_count}条, C类{deep_count}条 in {insights_time:.1f}s")
 
-    # Stage 3: Extract
-    print(f"\n[3/6] extract       - Extracting claims (LLM)...")
-    stage_start = time.time()
-    from pipeline.nodes import extract_node
-    state = extract_node(state)
-    extract_time = time.time() - stage_start
-    claims_count = len(state.get("extracted_claims", []))
-    print(f"       -> Extracted {claims_count} claims in {extract_time:.1f}s")
+        # Stage 3: Output
+        print(f"\n[3/3] output        - Generating weekly memo...")
+        stage_start = time.time()
+        from pipeline.nodes import output_node
+        state = output_node(state)
+        output_time = time.time() - stage_start
+        print(f"       -> Generated in {output_time:.1f}s")
 
-    # Stage 4: Analyze
-    print(f"\n[4/6] analyze       - Detecting frontier topics...")
-    stage_start = time.time()
-    from pipeline.nodes import analyze_node
-    state = analyze_node(state)
-    analyze_time = time.time() - stage_start
-    topics_count = len(state.get("frontier_topics", []))
-    print(f"       -> Found {topics_count} frontier topics in {analyze_time:.1f}s")
+        total_time = time.time() - start_time
+        print("\n" + "=" * 60)
+        print(f"Total time: {total_time:.1f}s ({total_time/60:.1f} min)")
+        print(f"       -> (skip collect={True}, extract={True})")
 
-    # Stage 5: Generate Insights
-    print(f"\n[5/6] generate_insights - Generating insights (LLM)...")
-    stage_start = time.time()
-    from pipeline.nodes import generate_insights_node
-    state = generate_insights_node(state)
-    insights_time = time.time() - stage_start
-    summary_len = len(state.get("weekly_summary", "") or "")
-    briefs_count = len(state.get("topic_briefs", []))
-    deep_count = len(state.get("deep_analysis", []))
-    print(f"       -> A类摘要{summary_len}字, B类{briefs_count}条, C类{deep_count}条 in {insights_time:.1f}s")
+    else:
+        # ---- full pipeline mode ----
+        workflow = create_workflow()
 
-    # Stage 6: Output
-    print(f"\n[6/6] output        - Generating weekly memo...")
-    stage_start = time.time()
-    from pipeline.nodes import output_node
-    state = output_node(state)
-    output_time = time.time() - stage_start
-    print(f"       -> Generated in {output_time:.1f}s")
+        # Stage 1: Collect
+        print("\n[1/6] collect       - Collecting from GitHub/Twitter...")
+        stage_start = time.time()
+        from pipeline.nodes import collect_node
+        state = collect_node(initial_state)
+        collect_time = time.time() - stage_start
+        docs_count = len(state.get("collected_docs", []))
+        print(f"       -> Collected {docs_count} docs in {collect_time:.1f}s")
 
-    total_time = time.time() - start_time
-    print("\n" + "=" * 60)
-    print(f"Total time: {total_time:.1f}s ({total_time/60:.1f} min)")
+        # Stage 2: Normalize
+        print(f"\n[2/6] normalize     - Deduplicating...")
+        stage_start = time.time()
+        from pipeline.nodes import normalize_node
+        state = normalize_node(state)
+        norm_time = time.time() - stage_start
+        norm_count = len(state.get("normalized_docs", []))
+        print(f"       -> Deduplicated to {norm_count} docs in {norm_time:.1f}s")
+
+        # Stage 3: Extract
+        print(f"\n[3/6] extract       - Extracting claims (LLM)...")
+        stage_start = time.time()
+        from pipeline.nodes import extract_node
+        state = extract_node(state)
+        extract_time = time.time() - stage_start
+        claims_count = len(state.get("extracted_claims", []))
+        print(f"       -> Extracted {claims_count} claims in {extract_time:.1f}s")
+
+        # Stage 4: Analyze
+        print(f"\n[4/6] analyze       - Detecting frontier topics...")
+        stage_start = time.time()
+        from pipeline.nodes import analyze_node
+        state = analyze_node(state)
+        analyze_time = time.time() - stage_start
+        topics_count = len(state.get("frontier_topics", []))
+        print(f"       -> Found {topics_count} frontier topics in {analyze_time:.1f}s")
+
+        # Stage 5: Generate Insights
+        print(f"\n[5/6] generate_insights - Generating insights (LLM)...")
+        stage_start = time.time()
+        from pipeline.nodes import generate_insights_node
+        state = generate_insights_node(state)
+        insights_time = time.time() - stage_start
+        summary_len = len(state.get("weekly_summary", "") or "")
+        briefs_count = len(state.get("topic_briefs", []))
+        deep_count = len(state.get("deep_analysis", []))
+        print(f"       -> A类摘要{summary_len}字, B类{briefs_count}条, C类{deep_count}条 in {insights_time:.1f}s")
+
+        # Stage 6: Output
+        print(f"\n[6/6] output        - Generating weekly memo...")
+        stage_start = time.time()
+        from pipeline.nodes import output_node
+        state = output_node(state)
+        output_time = time.time() - stage_start
+        print(f"       -> Generated in {output_time:.1f}s")
+
+        total_time = time.time() - start_time
+        print("\n" + "=" * 60)
+        print(f"Total time: {total_time:.1f}s ({total_time/60:.1f} min)")
 
     memo = state.get("weekly_memo", "")
     if memo:
@@ -326,7 +372,9 @@ def main():
     subparsers = parser.add_subparsers(dest="command", help="Commands")
 
     # weekly subcommand
-    subparsers.add_parser("weekly", help="Generate weekly frontier memo (full pipeline)")
+    weekly_parser = subparsers.add_parser("weekly", help="Generate weekly frontier memo (full pipeline)")
+    weekly_parser.add_argument("--from-db", action="store_true",
+                              help="Skip collect/extract — load from DB and regenerate insights only")
 
     # collect subcommand
     collect_parser = subparsers.add_parser("collect", help="Collect and process new documents")
@@ -358,7 +406,7 @@ def main():
     args = parser.parse_args()
 
     if args.command == "weekly":
-        run_weekly_memo()
+        run_weekly_memo(from_db=getattr(args, "from_db", False))
     elif args.command == "collect":
         run_collect(args)
     elif args.command == "extract":
