@@ -26,22 +26,28 @@ class InsightGenerator:
 主题排行：{topics}
 趋势变化：{trends}
 Builder动态：{builder_updates}
-高置信度发现：{top_claims}
+具体发现（主语+谓语）：
+{top_claims}
 
-请生成3-5句话的每周总览，要求：
-1. 指出本周最值得关注的趋势
-2. 提到关键选手的关键动作
-3. 指出可能的下一个热点
+请根据以上"具体发现"合成3-5句话的每周总览，要求：
+1. 指出本周最值得关注的趋势，引用具体的主语和动作
+2. 提到关键选手的关键动作（如推出了什么工具、发布了什么框架）
+3. 指出下一个最值得工程师/开发者关注的方向（工程增效 or 学习价值高的）
 
-输出格式：纯文本，直接写，不要列表。"""
+输出格式：纯文本，直接写。不要列表。用中文。"""
 
     BRIEF_PROMPT = """Topic: {topic_name}
 信号分数: {signal_score}
-相关发现数: {claims_count}
+相关Claims数: {claims_count}
 来源数量: {evidence_count}
 
-生成一句话摘要，说明这个 Topic 本周的动态。简洁、有洞察力。
-输出格式：纯文本，一句话。"""
+生成一句话摘要，说明这个 Topic 本周的动态。
+
+要求：
+1. 说明这个 Topic 本周发生了什么（具体的主语+动作）
+2. 指出这对工程师/开发者有什么直接价值（工程增效 or 学习收益）
+
+输出格式：纯文本，一句话，同时包含以上两点。用中文。"""
 
     DEEP_PROMPT = """深度分析 Topic: {topic_name}
 
@@ -51,12 +57,13 @@ Builder动态：{builder_updates}
 趋势：{trend}
 
 请写一段200-300字的深度分析，包含：
-- 现状：本周发生了什么
+- 现状：本周发生了什么，具体是谁（哪个团队/项目）做了什么
 - 驱动因素：为什么这个趋势出现
-- 风险/机会：可能的发展方向
+- 工程价值：这个进展对工程师有什么直接帮助（能省多少代码/减少多少复杂性/解决什么痛点）
+- 个人学习价值：是否值得投入学习，收益是什么
 - 关键问题：值得关注的不确定因素
 
-输出：结构化段落文本，不要列表。"""
+输出：结构化段落文本，不要列表。用中文。"""
 
     def __init__(self, llm_client: LLMClient = None):
         self.llm = llm_client if llm_client is not None else LLMClient()
@@ -67,7 +74,11 @@ Builder动态：{builder_updates}
         topics_str = ", ".join([f"{t['topic']}({t.get('signal_score', 0):.2f})" for t in topics[:5]])
         trends_str = ", ".join([f"{t['topic']}: {t['direction']}" for t in trends[:5]])
         updates_str = ", ".join([f"{u.get('entity', 'Unknown')}: {u.get('activity', '')}" for u in builder_updates[:5]])
-        claims_str = "; ".join([c.get("content", "")[:100] for c in top_claims[:5]])
+        # Pass structured claims with subject + predicate分离 so LLM can synthesize specific insights
+        claims_str = "\n".join([
+            f"- {c.get('subject', '?')}：{c.get('predicate', '?')}. {c.get('content', '')}"
+            for c in top_claims[:8] if c.get('subject')
+        ])
 
         prompt = self.SUMMARY_PROMPT.format(
             topics=topics_str,

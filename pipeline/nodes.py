@@ -23,7 +23,7 @@ from filter_agent import FilterAgent
 
 from collectors.github_collector import GitHubCollector
 from normalization.deduplicator import Deduplicator
-from extraction.claim_extractor import ClaimExtractor
+from extraction.claim_extractor import ClaimExtractor, _infer_topic_candidates
 from analysis.frontier_detector import FrontierTopicDetector
 from analysis.analyzer import TopicAnalyzer
 from analysis.builder_profiler import BuilderProfiler
@@ -420,13 +420,56 @@ def extract_node(state: AFIState) -> AFIState:
             content = tweet.get("内容", "") or tweet.get("content", "")
             if content:
                 doc_id = make_doc_id("twitter", content[:200])
+                keyword = tweet.get("keyword", "")
+                # Infer signal_score from engagement if available
+                likes = tweet.get("点赞", 0) or tweet.get("likes", 0)
+                retweets = tweet.get("转发", 0) or tweet.get("retweets", 0)
+                engagement = likes + (retweets * 2)
+                signal_score = min(0.9, 0.3 + (engagement / 1000))
                 docs.append({
                     "doc_id": doc_id,
                     "raw_content": content,
                     "source_type": "twitter",
-                    "keyword": tweet.get("keyword", ""),
+                    "keyword": keyword,
+                    "topic_candidates": [keyword.lower()] if keyword else [],
+                    "signal_score": signal_score,
+                    "published_at": tweet.get("时间") or tweet.get("posted_at", ""),
                 })
         print(f"       -> Processing {len(docs)} quality tweets for claim extraction")
+
+        # Persist docs to doc_store (for analyzernode's from-db mode)
+        saved_docs = 0
+        try:
+            storage = _get_storage()
+            doc_store = storage["doc_store"]
+            from datetime import datetime as dt
+            for doc in docs:
+                try:
+                    # Parse published_at string to datetime if needed
+                    published_at = doc.get("published_at", "")
+                    if published_at and isinstance(published_at, str):
+                        try:
+                            published_at = dt.strptime(published_at, "%Y-%m-%d %H:%M:%S")
+                        except ValueError:
+                            published_at = dt.now()
+                    else:
+                        published_at = dt.now()
+                    doc_store.save({
+                        "doc_id": doc["doc_id"],
+                        "source_type": doc.get("source_type", "twitter"),
+                        "source_url": "",
+                        "raw_content": doc.get("raw_content", ""),
+                        "signal_score": doc.get("signal_score", 0.5),
+                        "published_at": published_at,
+                        "collected_at": dt.now(),
+                    })
+                    saved_docs += 1
+                except Exception as e:
+                    print(f"Warning: failed to persist doc {doc.get('doc_id', '')}: {e}")
+            if saved_docs > 0:
+                print(f"       -> Saved {saved_docs} docs to doc_store")
+        except Exception as e:
+            print(f"Warning: doc_store unavailable, skipping persist: {e}")
 
     elif raw_tweet_files and all(isinstance(f, str) for f in raw_tweet_files):
         # File mode: load from state files
@@ -440,11 +483,13 @@ def extract_node(state: AFIState) -> AFIState:
         for tweet in tweets:
             content = tweet.get("content", "")
             if content:
+                keyword = tweet.get("keyword", "")
                 docs.append({
                     "doc_id": make_doc_id("twitter", content[:200]),
                     "raw_content": content,
                     "source_type": "twitter",
-                    "keyword": tweet.get("keyword", ""),
+                    "keyword": keyword,
+                    "topic_candidates": [keyword.lower()] if keyword else [],
                 })
     else:
         # Memory mode (existing pipeline): use normalized_docs
@@ -471,12 +516,12 @@ def extract_node(state: AFIState) -> AFIState:
     if skipped_already_extracted > 0:
         print(f"       -> Skipped {skipped_already_extracted} docs with existing claims")
 
-    # Collect all (doc_id, raw_content) pairs for batch processing
+    # Collect all (doc_id, raw_content, signal_score) tuples for batch processing
     doc_id_contents = []
     for doc in docs_to_process:
         raw_content = doc.get("raw_content", "")
         if raw_content:
-            doc_id_contents.append((doc.get("doc_id", ""), raw_content))
+            doc_id_contents.append((doc.get("doc_id", ""), raw_content, doc.get("signal_score", 0.5)))
 
     # Batch extraction
     if doc_id_contents:
@@ -485,7 +530,7 @@ def extract_node(state: AFIState) -> AFIState:
             # Check if batch results are all empty (LLM returned empty for all)
             if batch_results and all(len(r) == 0 for r in batch_results):
                 print(f"       -> All batch results empty, falling back to individual extraction")
-                for doc_id, raw_content in doc_id_contents:
+                for doc_id, raw_content, _ in doc_id_contents:
                     try:
                         claims = extractor.extract(doc_id, raw_content)
                         all_claims.extend(claims)
@@ -497,7 +542,7 @@ def extract_node(state: AFIState) -> AFIState:
         except Exception as e:
             print(f"Batch extraction failed: {e}")
             # Fallback to individual extraction with doc_id
-            for doc_id, raw_content in doc_id_contents:
+            for doc_id, raw_content, _ in doc_id_contents:
                 try:
                     claims = extractor.extract(doc_id, raw_content)
                     all_claims.extend(claims)
@@ -556,9 +601,30 @@ def analyze_node(state: AFIState) -> AFIState:
     # 如果没有 frontier_topics，从 docs 生成
     if not frontier_topics:
         detector = FrontierTopicDetector()
-        frontier_topics = detector.detect(docs, top_n=10)
+        if docs:
+            # Fresh docs available (normal pipeline run)
+            frontier_topics = detector.detect(docs, top_n=10)
+        elif all_claims and len(all_claims) > 0:
+            # No fresh docs but have claims in DB (--from-db mode):
+            # Convert claims to pseudo-docs for topic detection
+            pseudo_docs = []
+            for claim in all_claims[:500]:
+                content = claim.get("content", "")
+                topic_candidates = claim.get("topic_candidates", [])
+                if not topic_candidates and content:
+                    # Infer topic_candidates from claim content
+                    topic_candidates = _infer_topic_candidates(content)
+                if content:
+                    pseudo_docs.append({
+                        "doc_id": claim.get("doc_id", f"claim-{hash(content[:50]) % 999999}"),
+                        "signal_score": 0.5,
+                        "topic_candidates": topic_candidates,
+                    })
+            if pseudo_docs:
+                frontier_topics = detector.detect(pseudo_docs, top_n=10)
+                print(f"       -> Detected {len(frontier_topics)} topics from {len(pseudo_docs)} historical claims")
 
-    # 如果 docs 为空（--from-db 模式）但有 historical topics，用 historical topics 作为基础
+    # 如果仍然没有 frontier_topics，用 historical topics 作为 fallback
     if not frontier_topics and historical_topics:
         # 去重：每个 topic 只保留最近一周的数据（list 已按 week DESC 排序）
         seen = set()
@@ -593,9 +659,9 @@ def analyze_node(state: AFIState) -> AFIState:
         previous_topics = historical_topics
     trends = analyzer.detect_trends(topic_scores, previous_topics)
 
-    # Builder updates
+    # Builder updates - pass claims so profiler can extract from Twitter subject/predicate
     profiler = BuilderProfiler()
-    builder_updates = profiler.get_builder_updates(docs, top_n=10)
+    builder_updates = profiler.get_builder_updates(docs, top_n=10, claims=all_claims)
 
     # Persist topics to DB
     if topic_scores:

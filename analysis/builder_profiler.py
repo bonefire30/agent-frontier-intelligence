@@ -199,36 +199,39 @@ class BuilderProfiler:
 
         return entities
 
-    def get_builder_updates(self, docs: List[Dict], top_n: int = 10) -> List[Dict]:
+    def get_builder_updates(self, docs: List[Dict], top_n: int = 10, claims: List[Dict] = None) -> List[Dict]:
         """
         Get key builder updates for the weekly memo.
-        Prioritizes releases as the most signal-rich source.
+        Uses claims data when available (Twitter mode) since pattern matching
+        on raw tweet content misses most entity activities.
 
         Args:
             docs: List of intelligence documents
             top_n: Maximum number of updates to return
+            claims: Optional list of claims extracted from docs.
+                    When provided, entities are extracted from claim subjects
+                    (Twitter mode) instead of pattern-matching raw content.
 
         Returns:
             List of update dicts {entity, activity, date, significance}
         """
-        if not docs:
+        if not docs and not claims:
             return []
 
-        # Extract all entities from docs
-        entities = self.extract_entities_from_docs(docs)
+        # Twitter mode: derive builder updates from claim subjects and predicates
+        if claims:
+            return self._get_updates_from_claims(claims, top_n)
 
+        # GitHub/release mode: use pattern matching on raw content
+        entities = self.extract_entities_from_docs(docs)
         if not entities:
             return []
 
-        # Deduplicate and aggregate by entity
-        # Priority: releases > other sources, higher signal_score wins
         entity_activities: Dict[str, Dict] = {}
         for entity_data in entities:
             entity = entity_data["entity"]
             signal_score = entity_data.get("signal_score", 0.5)
             is_release = entity_data.get("is_release", False)
-
-            # Boost signal score for releases (they are more reliable)
             effective_score = signal_score * 1.2 if is_release else signal_score
 
             if entity not in entity_activities:
@@ -242,21 +245,65 @@ class BuilderProfiler:
                     "is_release": is_release
                 }
             else:
-                # Update if higher effective signal score
                 if effective_score > entity_activities[entity]["significance"]:
                     entity_activities[entity]["significance"] = effective_score
                     entity_activities[entity]["activity"] = entity_data["activity"]
                     entity_activities[entity]["date"] = entity_data["date"]
                     entity_activities[entity]["is_release"] = is_release
 
-        # Sort by significance and return top_n
         updates = list(entity_activities.values())
         updates.sort(key=lambda x: x.get("significance", 0), reverse=True)
-
-        # Remove internal fields before returning
         for update in updates:
             update.pop("is_release", None)
+        return updates[:top_n]
 
+    def _get_updates_from_claims(self, claims: List[Dict], top_n: int) -> List[Dict]:
+        """
+        Derive builder updates from claim subjects and predicates (Twitter mode).
+        Entity = claim subject, Activity = claim predicate + content summary.
+        """
+        entity_claims: Dict[str, Dict] = {}
+
+        for claim in claims:
+            subject = claim.get("subject", "").strip()
+            if not subject or subject in {
+                "作者", "用户", "文档", "someone", "this project",
+                "a person", "they", "他", "她", "它", "这个人"
+            }:
+                continue
+
+            predicate = claim.get("predicate", "").strip()
+            content = claim.get("content", "").strip()
+            novelty = claim.get("novelty", "established")
+            novelty_multiplier = {"new": 1.5, "evolving": 1.2, "established": 1.0}.get(novelty, 1.0)
+
+            # Build activity description from predicate + content
+            activity = predicate
+            if content and content != predicate:
+                activity = f"{predicate}：{content[:80]}"
+            elif not predicate:
+                activity = content[:100] if content else "有新动态"
+
+            signal_score = claim.get("signal_score", 0.5)
+            significance = signal_score * novelty_multiplier
+
+            if subject not in entity_claims:
+                entity_claims[subject] = {
+                    "entity": subject,
+                    "activity": activity,
+                    "date": claim.get("created_at", ""),
+                    "significance": significance,
+                    "source": "",
+                    "source_type": "twitter",
+                }
+            else:
+                # Keep the higher-significance activity
+                if significance > entity_claims[subject]["significance"]:
+                    entity_claims[subject]["activity"] = activity
+                    entity_claims[subject]["significance"] = significance
+
+        updates = list(entity_claims.values())
+        updates.sort(key=lambda x: x.get("significance", 0), reverse=True)
         return updates[:top_n]
 
     def _detect_activity_type(self, content: str, entity: str) -> str:
