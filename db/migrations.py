@@ -14,7 +14,7 @@ DROP TABLE IF EXISTS intelligence_documents CASCADE;
 CREATE TABLE intelligence_documents (
     doc_id VARCHAR(255) PRIMARY KEY,
     source_id VARCHAR(255) NOT NULL,
-    source_type VARCHAR(50) NOT NULL CHECK (source_type IN ('twitter', 'github')),
+    source_type VARCHAR(50) NOT NULL CHECK (source_type IN ('twitter', 'github', 'arxiv')),
     source_url TEXT NOT NULL,
     published_at TIMESTAMP NOT NULL,
     collected_at TIMESTAMP NOT NULL,

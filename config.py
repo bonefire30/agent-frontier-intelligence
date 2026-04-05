@@ -62,6 +62,26 @@ GITHUB_CONFIG = {
     "max_results_per_keyword": 20,
 }
 
+# ========== ArXiv Configuration ==========
+# ArXiv search keywords (research-oriented, separate from Twitter)
+ARXIV_KEYWORDS = [
+    "AI agent",
+    "agentic AI",
+    "autonomous agent",
+    "large language model agent",
+    "multi-agent system",
+    "MCP model context protocol",
+    "LangChain",
+    "LlamaIndex RAG",
+    "reasoning agent",
+    "tool use LLM",
+]
+
+ARXIV_CONFIG = {
+    "max_results_per_keyword": 10,
+    "rate_limit_delay": 3.5,  # ArXiv limit: 3/sec, add 0.5s buffer
+}
+
 # ========== Database Configuration ==========
 DB_CONFIG = {
     "host": os.getenv("DB_HOST", "localhost"),

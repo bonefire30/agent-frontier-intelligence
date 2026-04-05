@@ -210,6 +210,34 @@ def run_extract(args):
     return state
 
 
+def run_collect_arxiv(args):
+    """Run ArXiv collection independently — decoupled from Twitter."""
+    print(f"AFI ArXiv Collector - {datetime.now().strftime('%Y-%m-%d %H:%M')}")
+    print("=" * 60)
+
+    from config import ARXIV_KEYWORDS, ARXIV_CONFIG
+    from collectors.arxiv_collector import ArxivCollector
+
+    collector = ArxivCollector(
+        keywords=ARXIV_KEYWORDS,
+        max_results_per_keyword=ARXIV_CONFIG["max_results_per_keyword"],
+        rate_limit_delay=ARXIV_CONFIG["rate_limit_delay"],
+    )
+
+    print(f"       Collecting {len(collector.keywords)} keywords...")
+    print(f"       Max results per keyword: {collector.max_results}")
+    print(f"       Rate limit delay: {collector.rate_limit_delay}s")
+
+    start_time = time.time()
+    saved = collector.collect_to_db()
+    elapsed = time.time() - start_time
+
+    print(f"       -> Saved {saved} ArXiv papers to DB in {elapsed:.1f}s")
+    print()
+    print("Done. Next: python run.py weekly --from-db")
+    return saved
+
+
 def run_collect(args):
     """Run collect stage only - crawls tweets, saves to raw_tweets/, writes state file."""
     print(f"AFI Collect - {datetime.now().strftime('%Y-%m-%d %H:%M')}")
@@ -383,6 +411,9 @@ def main():
     collect_parser.add_argument("--force", action="store_true",
                                 help="Force re-collection even if files already exist")
 
+    # collect-arxiv subcommand (decoupled from Twitter)
+    subparsers.add_parser("collect-arxiv", help="Collect ArXiv papers only (decoupled)")
+
     # extract subcommand (decoupled from collect)
     extract_parser = subparsers.add_parser("extract", help="Extract claims from collected raw tweets")
     extract_parser.add_argument("--state", required=True,
@@ -409,6 +440,8 @@ def main():
         run_weekly_memo(from_db=getattr(args, "from_db", False))
     elif args.command == "collect":
         run_collect(args)
+    elif args.command == "collect-arxiv":
+        run_collect_arxiv(args)
     elif args.command == "extract":
         run_extract(args)
     elif args.command == "analyze":
