@@ -34,7 +34,7 @@ def test_claim_extractor_extract_single():
         MockLLMClient.return_value = mock_instance
 
         extractor = ClaimExtractor()
-        claims = extractor.extract("Anthropic released Claude 4. OpenAI announced GPT-5.")
+        claims = extractor.extract("doc-001", "Anthropic released Claude 4. OpenAI announced GPT-5.")
 
         assert len(claims) == 2
         assert claims[0]["subject"] == "Anthropic"
@@ -42,6 +42,7 @@ def test_claim_extractor_extract_single():
         assert claims[0]["sentiment"] == "positive"
         assert claims[0]["novelty"] == "new"
         assert claims[0]["claim_id"].startswith("claim-")
+        assert claims[0]["doc_id"] == "doc-001"
         assert claims[0]["evidence_links"] == []
 
         assert claims[1]["subject"] == "OpenAI"
@@ -59,7 +60,7 @@ def test_claim_extractor_extract_empty_claims():
         MockLLMClient.return_value = mock_instance
 
         extractor = ClaimExtractor()
-        claims = extractor.extract("Some content with no clear claims.")
+        claims = extractor.extract("doc-002", "Some content with no clear claims.")
 
         assert len(claims) == 0
 
@@ -74,7 +75,7 @@ def test_claim_extractor_extract_invalid_json():
         MockLLMClient.return_value = mock_instance
 
         extractor = ClaimExtractor()
-        claims = extractor.extract("Some content.")
+        claims = extractor.extract("doc-003", "Some content.")
 
         assert len(claims) == 0
 
@@ -111,11 +112,11 @@ def test_claim_extractor_extract_batch():
         MockLLMClient.return_value = mock_instance
 
         extractor = ClaimExtractor(batch_size=10)
-        contents = [
-            "Google announced Gemini 2.0.",
-            "Microsoft released Copilot X."
+        doc_id_contents = [
+            ("doc-g1", "Google announced Gemini 2.0."),
+            ("doc-m1", "Microsoft released Copilot X.")
         ]
-        results = extractor.extract_batch(contents)
+        results = extractor.extract_batch(doc_id_contents)
 
         assert len(results) == 2
         assert len(results[0]) == 1
@@ -153,7 +154,7 @@ def test_claim_extractor_extract_batch_multiple_claims():
         MockLLMClient.return_value = mock_instance
 
         extractor = ClaimExtractor(batch_size=10)
-        results = extractor.extract_batch(["Single content with multiple claims."])
+        results = extractor.extract_batch([("doc-ai1", "Single content with multiple claims.")])
 
         assert len(results) == 1
         assert len(results[0]) == 2
@@ -168,7 +169,7 @@ def test_claim_extractor_prompt_format():
 
         extractor = ClaimExtractor()
         test_content = "Test content here"
-        extractor.extract(test_content)
+        extractor.extract("doc-p1", test_content)
 
         # Verify chat was called with correct structure
         mock_instance.chat.assert_called_once()
@@ -189,7 +190,7 @@ def test_claim_extractor_uses_low_temperature():
         MockLLMClient.return_value = mock_instance
 
         extractor = ClaimExtractor()
-        extractor.extract("Test content")
+        extractor.extract("doc-low1", "Test content")
 
         # Verify chat was called with temperature=0.3
         call_args = mock_instance.chat.call_args
@@ -230,7 +231,7 @@ def test_claim_extractor_preserves_sentiment_and_novelty():
         MockLLMClient.return_value = mock_instance
 
         extractor = ClaimExtractor()
-        claims = extractor.extract("Test content")
+        claims = extractor.extract("doc-sent1", "Test content")
 
         assert len(claims) == 1
         assert claims[0]["sentiment"] == "negative"
@@ -271,7 +272,7 @@ def test_claim_extractor_unique_claim_ids():
         MockLLMClient.return_value = mock_instance
 
         extractor = ClaimExtractor()
-        claims = extractor.extract("Multiple claims content")
+        claims = extractor.extract("doc-uniq1", "Multiple claims content")
 
         assert len(claims) == 3
         claim_ids = [c["claim_id"] for c in claims]
@@ -306,8 +307,8 @@ def test_claim_extractor_batch_partial_failure():
         MockLLMClient.return_value = mock_instance
 
         extractor = ClaimExtractor(batch_size=1)
-        contents = ["Google announcement", "Microsoft announcement"]
-        results = extractor.extract_batch(contents)
+        doc_id_contents = [("doc-g1", "Google announcement"), ("doc-m1", "Microsoft announcement")]
+        results = extractor.extract_batch(doc_id_contents)
 
         # First should have results, second should be empty list due to failure
         assert len(results) == 2
@@ -324,8 +325,8 @@ def test_claim_extractor_batch_all_fail():
         MockLLMClient.return_value = mock_instance
 
         extractor = ClaimExtractor(batch_size=1)
-        contents = ["Content A", "Content B", "Content C"]
-        results = extractor.extract_batch(contents)
+        doc_id_contents = [("doc-a1", "Content A"), ("doc-b1", "Content B"), ("doc-c1", "Content C")]
+        results = extractor.extract_batch(doc_id_contents)
 
         # All extractions failed, should return empty lists
         assert len(results) == 3
@@ -358,8 +359,8 @@ def test_claim_extractor_batch_uses_batch_size():
         assert extractor.batch_size == 5
 
         # 10 items with batch_size=5 should make 2 calls
-        contents = [f"content {i}" for i in range(10)]
-        extractor.extract_batch(contents)
+        doc_id_contents = [(f"doc-{i}", f"content {i}") for i in range(10)]
+        extractor.extract_batch(doc_id_contents)
 
         assert mock_instance.chat.call_count == 2
 

@@ -149,7 +149,7 @@ class ClaimExtractor:
         Extract claims from multiple contents in batches.
 
         Args:
-            doc_id_contents: List of (doc_id, raw_content) tuples
+            doc_id_contents: List of (doc_id, raw_content) or (doc_id, raw_content, signal_score) tuples
 
         Returns:
             List of lists of claim dicts, one list per input (doc_id, content).
@@ -192,9 +192,10 @@ class ClaimExtractor:
             return []
 
         # Combine batch into single prompt
+        # batch items are (doc_id, raw_content) or (doc_id, raw_content, signal_score)
         combined_content = "\n---\n".join(
-            f"[文档 {i+1}]\n{doc_id[:16]}: {content[:2000]}"  # doc_id prefix + limit
-            for i, (doc_id, content) in enumerate(batch)
+            f"[文档 {i+1}]\n{doc_id[:16]}: {content[:2000]}"
+            for i, (doc_id, content, *_rest) in enumerate(batch)
         )
 
         prompt = self._BATCH_PROMPT_TEMPLATE.format(content=combined_content)
@@ -232,6 +233,7 @@ class ClaimExtractor:
                 results = []
                 for i, claim_list in enumerate(claims_per_doc):
                     doc_id = batch[i][0] if i < len(batch) else ""
+                    signal_score = batch[i][2] if len(batch[i]) > 2 else 0.5
 
                     # Filter out generic/vague subjects before enrichment
                     valid_claims = [c for c in claim_list if c.get("subject", "") not in self.GENERIC_SUBJECTS]
@@ -254,6 +256,7 @@ class ClaimExtractor:
                             "novelty": claim.get("novelty", "established"),
                             "evidence_links": [],
                             "topic_candidates": _infer_topic_candidates(claim_text),
+                            "signal_score": signal_score,
                         }
                         enriched_claims.append(enriched_claim)
                     results.append(enriched_claims)

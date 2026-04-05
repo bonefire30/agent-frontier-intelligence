@@ -37,6 +37,13 @@ class LLMClient:
             self.api_key = api_key or os.getenv("OPENAI_API_KEY", "")
             self.base_url = base_url or "https://api.openai.com/v1"
 
+        if not self.api_key:
+            raise ValueError(
+                f"LLM API key not set. "
+                f"Set {self.provider.upper()}_API_KEY environment variable. "
+                f"Get your key at: https://{self.provider}.com/api"
+            )
+
         # Retry configuration
         self.max_retries = max_retries if max_retries is not None else self.DEFAULT_MAX_RETRIES
         self.backoff_factor = backoff_factor if backoff_factor is not None else self.DEFAULT_BACKOFF_FACTOR
@@ -58,6 +65,14 @@ class LLMClient:
         """
         delay = self.initial_delay
         last_exception = None
+
+        # Fast-fail: check API key before any network call
+        if not self.api_key:
+            raise ValueError(
+                f"LLM API key not set. "
+                f"Set {self.provider.upper()}_API_KEY environment variable. "
+                f"Get your key at: https://{self.provider}.com/api"
+            )
 
         for attempt in range(self.max_retries + 1):
             try:
