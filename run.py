@@ -234,6 +234,72 @@ def run_collect_arxiv(args):
 
     print(f"       -> Saved {saved} ArXiv papers to DB in {elapsed:.1f}s")
     print()
+    print("Done. Next: python run.py extract-arxiv")
+    return saved
+
+
+def run_extract_arxiv(args):
+    """Run claim extraction on ArXiv papers already in DB — decoupled from collect."""
+    print(f"AFI ArXiv Extract - {datetime.now().strftime('%Y-%m-%d %H:%M')}")
+    print("=" * 60)
+
+    from storage.doc_store import DocStore
+    from extraction.claim_extractor import ClaimExtractor
+    from storage import ClaimStore
+
+    # Load all ArXiv docs from DB
+    arxiv_docs = DocStore.get_by_source_type("arxiv", limit=1000)
+    print(f"       Loaded {len(arxiv_docs)} ArXiv docs from DB")
+
+    if not arxiv_docs:
+        print("No ArXiv docs found in DB. Run: python run.py collect-arxiv")
+        return 0
+
+    # Filter out docs that already have claims (idempotency)
+    claim_store = ClaimStore()
+    docs_to_process = []
+    skipped = 0
+    for doc in arxiv_docs:
+        if claim_store.get_by_doc_id(doc["doc_id"]):
+            skipped += 1
+        else:
+            docs_to_process.append(doc)
+
+    print(f"       {len(docs_to_process)} docs to extract ({skipped} already extracted)")
+
+    if not docs_to_process:
+        print("All ArXiv docs already have claims. Nothing to do.")
+        return 0
+
+    # Prepare for batch extraction
+    extractor = ClaimExtractor()
+    doc_id_contents = [
+        (doc["doc_id"], doc["raw_content"], doc.get("signal_score", 0.6))
+        for doc in docs_to_process
+    ]
+
+    # Batch extract
+    print(f"       Extracting claims (batches of {extractor.batch_size})...")
+    start_time = time.time()
+    batch_results = extractor.extract_batch(doc_id_contents)
+    elapsed = time.time() - start_time
+
+    # Flatten and save claims
+    all_claims = []
+    for claims in batch_results:
+        all_claims.extend(claims)
+
+    saved = 0
+    for claim in all_claims:
+        try:
+            claim_store.save(claim)
+            saved += 1
+        except Exception as e:
+            print(f"Warning: failed to save claim: {e}")
+
+    total_batches = (len(doc_id_contents) + extractor.batch_size - 1) // extractor.batch_size
+    print(f"       -> Extracted {saved} claims from {len(docs_to_process)} docs in {elapsed:.1f}s ({total_batches} batches)")
+    print()
     print("Done. Next: python run.py weekly --from-db")
     return saved
 
@@ -419,6 +485,9 @@ def main():
     extract_parser.add_argument("--state", required=True,
                                 help="Path to state file from collect (e.g. .afi/state/collect_20260403T103000.json)")
 
+    # extract-arxiv subcommand (decoupled from collect, for ArXiv papers in DB)
+    subparsers.add_parser("extract-arxiv", help="Extract claims from ArXiv papers already in DB")
+
     # analyze subcommand
     analyze_parser = subparsers.add_parser("analyze", help="Analyze and generate memo")
     analyze_parser.add_argument("--from-db", action="store_true",
@@ -444,6 +513,8 @@ def main():
         run_collect_arxiv(args)
     elif args.command == "extract":
         run_extract(args)
+    elif args.command == "extract-arxiv":
+        run_extract_arxiv(args)
     elif args.command == "analyze":
         run_analyze(args)
     elif args.command == "query":

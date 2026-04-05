@@ -187,3 +187,45 @@ class DocStore:
                 return row[0] if row else 0
         finally:
             release_db(conn)
+
+    @staticmethod
+    def get_by_source_type(source_type: str, limit: int = 1000) -> List[dict]:
+        """
+        Get documents by source type.
+
+        Args:
+            source_type: e.g., "arxiv", "twitter", "github"
+            limit: Maximum number of documents to return
+
+        Returns:
+            List of document dicts
+        """
+        conn = get_db()
+        try:
+            sql = """
+            SELECT doc_id, source_id, source_type, source_url, raw_content, signal_score,
+                   published_at, collected_at
+            FROM intelligence_documents
+            WHERE source_type = %s
+            ORDER BY collected_at DESC
+            LIMIT %s
+            """
+            with conn.cursor() as cur:
+                cur.execute(sql, (source_type, limit))
+                rows = cur.fetchall()
+
+            return [
+                {
+                    "doc_id": row[0],
+                    "source_id": row[1],
+                    "source_type": row[2],
+                    "source_url": row[3],
+                    "raw_content": row[4],
+                    "signal_score": float(row[5]) if row[5] else 0.0,
+                    "published_at": row[6],
+                    "collected_at": row[7],
+                }
+                for row in rows
+            ]
+        finally:
+            release_db(conn)
