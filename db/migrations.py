@@ -44,6 +44,7 @@ CREATE TABLE entities (
 -- Claims table
 CREATE TABLE claims (
     claim_id VARCHAR(255) PRIMARY KEY,
+    doc_id VARCHAR(255) NOT NULL,
     content TEXT NOT NULL,
     subject VARCHAR(255) NOT NULL,
     predicate VARCHAR(255),

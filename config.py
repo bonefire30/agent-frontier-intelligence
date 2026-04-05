@@ -72,8 +72,8 @@ DB_CONFIG = {
 }
 
 # ========== LLM Configuration ==========
-# DeepSeek API key - set in environment or use default
-DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY", "sk-82f244d169584ea88a4c6d2a58ab8066")
+# DeepSeek API key - MUST be set in environment variable
+DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY", "")
 
 # Lower temperature (0.3) for extraction consistency
 LLM_CONFIG = {

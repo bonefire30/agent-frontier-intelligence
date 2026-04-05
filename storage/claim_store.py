@@ -37,7 +37,7 @@ class ClaimStore:
         Args:
             claim: dict with keys:
                    doc_id, subject, predicate, content,
-                   sentiment, novelty, evidence_links (optional)
+                   sentiment, novelty
 
         Returns:
             The claim_id
@@ -56,16 +56,15 @@ class ClaimStore:
             sql = """
             INSERT INTO claims
                 (claim_id, doc_id, subject, predicate, content,
-                 sentiment, novelty, evidence_links)
+                 sentiment, novelty)
             VALUES
                 (%(claim_id)s, %(doc_id)s, %(subject)s, %(predicate)s,
-                 %(content)s, %(sentiment)s, %(novelty)s, %(evidence_links)s)
+                 %(content)s, %(sentiment)s, %(novelty)s)
             ON CONFLICT (claim_id) DO UPDATE SET
                 predicate = EXCLUDED.predicate,
                 content = EXCLUDED.content,
                 sentiment = EXCLUDED.sentiment,
-                novelty = EXCLUDED.novelty,
-                evidence_links = EXCLUDED.evidence_links
+                novelty = EXCLUDED.novelty
             """
 
             with conn.cursor() as cur:
@@ -77,7 +76,6 @@ class ClaimStore:
                     "content": claim.get("content", ""),
                     "sentiment": claim.get("sentiment", "neutral"),
                     "novelty": claim.get("novelty", "established"),
-                    "evidence_links": claim.get("evidence_links", []),
                 })
             conn.commit()
             return claim_id
@@ -118,7 +116,7 @@ class ClaimStore:
         try:
             sql = """
             SELECT claim_id, doc_id, subject, predicate, content,
-                   sentiment, novelty, evidence_links, created_at
+                   sentiment, novelty, created_at
             FROM claims
             WHERE doc_id = %s
             ORDER BY created_at DESC
@@ -136,8 +134,7 @@ class ClaimStore:
                     "content": row[4],
                     "sentiment": row[5],
                     "novelty": row[6],
-                    "evidence_links": row[7] or [],
-                    "created_at": row[8],
+                    "created_at": row[7],
                 }
                 for row in rows
             ]
@@ -159,7 +156,7 @@ class ClaimStore:
         try:
             sql = """
             SELECT claim_id, doc_id, subject, predicate, content,
-                   sentiment, novelty, evidence_links, created_at
+                   sentiment, novelty, created_at
             FROM claims
             ORDER BY created_at DESC
             LIMIT %s
@@ -177,8 +174,7 @@ class ClaimStore:
                     "content": row[4],
                     "sentiment": row[5],
                     "novelty": row[6],
-                    "evidence_links": row[7] or [],
-                    "created_at": row[8],
+                    "created_at": row[7],
                 }
                 for row in rows
             ]
@@ -201,7 +197,7 @@ class ClaimStore:
         try:
             sql = """
             SELECT claim_id, doc_id, subject, predicate, content,
-                   sentiment, novelty, evidence_links, created_at
+                   sentiment, novelty, created_at
             FROM claims
             WHERE content ILIKE %s OR subject ILIKE %s
             ORDER BY created_at DESC
@@ -221,8 +217,7 @@ class ClaimStore:
                     "content": row[4],
                     "sentiment": row[5],
                     "novelty": row[6],
-                    "evidence_links": row[7] or [],
-                    "created_at": row[8],
+                    "created_at": row[7],
                 }
                 for row in rows
             ]

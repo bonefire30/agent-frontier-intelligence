@@ -52,11 +52,11 @@ class DocStore:
             )
 
             sql = """
-            INSERT INTO documents
-                (doc_id, source_type, source_url, raw_content, signal_score,
+            INSERT INTO intelligence_documents
+                (doc_id, source_id, source_type, source_url, raw_content, signal_score,
                  published_at, collected_at)
             VALUES
-                (%(doc_id)s, %(source_type)s, %(source_url)s, %(raw_content)s,
+                (%(doc_id)s, %(source_id)s, %(source_type)s, %(source_url)s, %(raw_content)s,
                  %(signal_score)s, %(published_at)s, %(collected_at)s)
             ON CONFLICT (doc_id) DO UPDATE SET
                 raw_content = EXCLUDED.raw_content,
@@ -66,6 +66,7 @@ class DocStore:
             with conn.cursor() as cur:
                 cur.execute(sql, {
                     "doc_id": doc_id,
+                    "source_id": doc.get("source_id") or doc_id,
                     "source_type": doc["source_type"],
                     "source_url": doc.get("source_url", ""),
                     "raw_content": doc.get("raw_content", ""),
@@ -111,9 +112,9 @@ class DocStore:
         conn = get_db()
         try:
             sql = """
-            SELECT doc_id, source_type, source_url, raw_content, signal_score,
+            SELECT doc_id, source_id, source_type, source_url, raw_content, signal_score,
                    published_at, collected_at
-            FROM documents
+            FROM intelligence_documents
             WHERE doc_id = %s
             """
             with conn.cursor() as cur:
@@ -125,12 +126,13 @@ class DocStore:
 
             return {
                 "doc_id": row[0],
-                "source_type": row[1],
-                "source_url": row[2],
-                "raw_content": row[3],
-                "signal_score": float(row[4]) if row[4] else 0.0,
-                "published_at": row[5],
-                "collected_at": row[6],
+                "source_id": row[1],
+                "source_type": row[2],
+                "source_url": row[3],
+                "raw_content": row[4],
+                "signal_score": float(row[5]) if row[5] else 0.0,
+                "published_at": row[6],
+                "collected_at": row[7],
             }
         finally:
             release_db(conn)
@@ -148,7 +150,7 @@ class DocStore:
         """
         conn = get_db()
         try:
-            sql = "SELECT 1 FROM documents WHERE doc_id = %s"
+            sql = "SELECT 1 FROM intelligence_documents WHERE doc_id = %s"
             with conn.cursor() as cur:
                 cur.execute(sql, (doc_id,))
                 return cur.fetchone() is not None
@@ -165,7 +167,7 @@ class DocStore:
         """
         conn = get_db()
         try:
-            sql = "SELECT MAX(collected_at) FROM documents"
+            sql = "SELECT MAX(collected_at) FROM intelligence_documents"
             with conn.cursor() as cur:
                 cur.execute(sql)
                 row = cur.fetchone()
@@ -178,7 +180,7 @@ class DocStore:
         """Return total document count."""
         conn = get_db()
         try:
-            sql = "SELECT COUNT(*) FROM documents"
+            sql = "SELECT COUNT(*) FROM intelligence_documents"
             with conn.cursor() as cur:
                 cur.execute(sql)
                 row = cur.fetchone()
