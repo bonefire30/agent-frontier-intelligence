@@ -6,6 +6,26 @@ With fallback text for empty fields
 
 from typing import List, Dict
 from datetime import date
+import re
+
+
+def _truncate_sentence(text: str, max_len: int = 150) -> str:
+    """
+    Truncate text at a sentence boundary (。！？.!?), preserving up to max_len chars.
+    Returns original text if no sentence boundary found within max_len.
+    """
+    if len(text) <= max_len:
+        return text
+    # Find sentence-ending punctuation within the limit
+    pattern = re.compile(r'[。！？.!?]')
+    match = pattern.search(text[:max_len])
+    if match:
+        return text[:match.end()]
+    # No sentence boundary — find last space within limit
+    last_space = text[:max_len].rfind(" ")
+    if last_space > max_len * 0.6:  # Only truncate at space if reasonable
+        return text[:last_space]
+    return text[:max_len]
 
 
 class WeeklyMemoGenerator:
@@ -94,9 +114,11 @@ class WeeklyMemoGenerator:
             if emerging:
                 lines.append(f"**新出现**: {', '.join(t['topic'] for t in emerging)}")
             if trending_up:
-                lines.append(f"**上升中**: {', '.join(f\"{t['topic']}(+{t.get('change_pct', 0):.0f}%)\" for t in trending_up)}")
+                up_parts = [f"{t['topic']}(+{t.get('change_pct', 0):.0f}%)" for t in trending_up]
+                lines.append(f"**上升中**: {', '.join(up_parts)}")
             if trending_down:
-                lines.append(f"**回落中**: {', '.join(f\"{t['topic']}({t.get('change_pct', 0):.0f}%)\" for t in trending_down)}")
+                down_parts = [f"{t['topic']}({t.get('change_pct', 0):.0f}%)" for t in trending_down]
+                lines.append(f"**回落中**: {', '.join(down_parts)}")
             if stable:
                 lines.append(f"**稳定**: {', '.join(t['topic'] for t in stable)}")
             lines.append("")
@@ -106,12 +128,11 @@ class WeeklyMemoGenerator:
         if topics and len(topics) > 0:
             for i, topic in enumerate(topics, 1):
                 topic_name = topic.get("topic", "Unknown")
-                signal_score = topic.get("signal_score", 0.0)
                 evidence_count = topic.get("evidence_count", 0)
                 description = topic.get("description", "")
                 key_people = topic.get("key_people", [])
 
-                lines.append(f"{i}. {topic_name} — {signal_score:.2f} — {evidence_count} evidence")
+                lines.append(f"{i}. {topic_name} — {evidence_count} evidence")
                 if description:
                     lines.append(f"   - {description}")
                 if key_people:
@@ -126,7 +147,7 @@ class WeeklyMemoGenerator:
         if builder_updates and len(builder_updates) > 0:
             for update in builder_updates:
                 entity = update.get("entity", "Unknown")
-                activity = update.get("activity", "No activity reported")
+                activity = _truncate_sentence(update.get("activity", "No activity reported"), max_len=150)
                 lines.append(f"- {entity}: {activity}")
             lines.append("")
         else:
@@ -168,21 +189,6 @@ class WeeklyMemoGenerator:
         else:
             lines.append(self.FALLBACK_INSIGHTS)
             lines.append("")
-
-        lines.append("## Recommended Reading")
-        if recommended_reading and len(recommended_reading) > 0:
-            for item in recommended_reading:
-                title = item.get("title", "Untitled")
-                reason = item.get("reason", "")
-                source = item.get("source", "")
-                lines.append(f"- **{title}**")
-                if reason:
-                    lines.append(f"  - {reason}")
-                if source and source != "Generated insight":
-                    lines.append(f"  - Source: {source}")
-        else:
-            lines.append(self.FALLBACK_READING)
-        lines.append("")
 
         lines.append("## Open Questions / Debates")
         if open_questions and len(open_questions) > 0:

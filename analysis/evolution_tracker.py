@@ -3,6 +3,7 @@ Evolution Tracker Module
 Tracks topic evolution over time and provides recommendations
 """
 
+import re
 from typing import List, Dict, Optional
 from collections import defaultdict
 
@@ -18,6 +19,44 @@ class EvolutionTracker:
             trend_threshold: Percentage change threshold for trending (default 20%)
         """
         self.trend_threshold = trend_threshold
+
+    def _parse_doc_id(self, doc_id: str) -> tuple:
+        """
+        Parse a doc_id to extract a human-readable title and source URL.
+
+        Handles formats:
+        - github-{org}-{repo}-{type}-{number} -> (title, source_url)
+        - twitter-{hex} -> (title, "")
+        - other -> (None, None)
+        """
+        if not doc_id:
+            return None, None
+
+        parts = doc_id.split("-")
+        if len(parts) < 3:
+            return None, None
+
+        source_type = parts[0]
+
+        if source_type == "github" and len(parts) >= 5:
+            # github-{org}-{repo}-{type}-{number}
+            # repo may contain underscores (e.g. "llama_index"), so rejoin parts[2:]
+            # that are not the last two (dtype, number)
+            org = parts[1]
+            dtype = parts[-2]
+            number = parts[-1]
+            # parts[2] through parts[-3] are the repo name (may have underscores)
+            repo_parts = parts[2:-2]
+            repo = "_".join(repo_parts)
+            title = f"{org}/{repo} {dtype} #{number}"
+            source = f"https://github.com/{org}/{repo}/{dtype}s/{number}"
+            return title, source
+
+        elif source_type == "twitter" and len(parts) >= 2:
+            hex_id = parts[1]
+            return f"Twitter #{hex_id[:8]}", ""
+
+        return None, None
 
     def track_topic_evolution(
         self, current_topics: List[Dict], previous_topics: List[Dict] = None
@@ -146,13 +185,21 @@ class EvolutionTracker:
             relevance = relevance / max(1, len(topics)) if matched_topics else 0.0
             relevance = min(1.0, relevance)
 
-            # Get title or generate one
-            title = doc.get("title") or doc.get("source_url", f"Document {doc_id}")
+            # Get title and source_url from doc fields
+            title = doc.get("title") or ""
+            source = doc.get("source_url") or ""
 
-            # Get source
-            source = doc.get("source_url", "Unknown source")
-            if not source or source == "Unknown source":
-                source = doc.get("source_type", "Document")
+            # If no source_url, try parsing doc_id (claims lack source_url but have structured doc_id)
+            if not source:
+                parsed_title, parsed_source = self._parse_doc_id(doc_id)
+                if parsed_title:
+                    title = parsed_title
+                if parsed_source:
+                    source = parsed_source
+                else:
+                    source = doc.get("source_type", "Document")
+                    if not title:
+                        title = f"Document {doc_id}"
 
             recommendations.append({
                 "title": title,
@@ -261,8 +308,29 @@ class EvolutionTracker:
         # Deduplicate and limit
         seen = set()
         unique_questions = []
+
+        # Quality filters for questions
+        twitter_id_re = re.compile(r"^twitter-[0-9a-f]{8,}$", re.IGNORECASE)
+
         for q in questions:
-            key = q["question"].lower()
+            question_text = q.get("question", "").strip()
+            # Minimum length — short fragments are not real questions
+            if len(question_text) < 15:
+                continue
+            # Must end with ? (real question)
+            if not question_text.endswith("?"):
+                continue
+            # Filter out Twitter ID subjects in "Will X succeed..." format
+            if question_text.startswith("Will ") and " succeed" in question_text.lower():
+                subject = question_text.replace("Will ", "").split(" succeed")[0].strip().rstrip("?")
+                if twitter_id_re.match(subject):
+                    continue
+            # Filter out if topics contain a Twitter ID
+            topics = q.get("topics", [])
+            if any(twitter_id_re.match(str(t)) for t in topics):
+                continue
+
+            key = question_text.lower()
             if key not in seen:
                 seen.add(key)
                 unique_questions.append(q)

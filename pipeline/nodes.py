@@ -227,7 +227,8 @@ def collect_node(state: AFIState) -> AFIState:
         - state_file: path to the state file written
     """
     twitter_docs = TwitterCollector(keywords=TWITTER_KEYWORDS).collect()
-    github_docs = GitHubCollector().collect()
+    # GitHub collection disabled — user prefers Twitter-only data
+    github_docs = []
 
     all_docs = twitter_docs + github_docs
 
@@ -727,10 +728,17 @@ def output_node(state: AFIState) -> AFIState:
     memo_gen = WeeklyMemoGenerator()
 
     # 提取 EvolutionTracker 的推荐阅读和开放问题
+    # Use topic_claims (flattened) instead of normalized_docs since in --from-db mode
+    # normalized_docs is empty but topic_claims contains real claim data with topic_candidates
+    topic_claims = state.get("topic_claims", {})
+    flattened_claims = []
+    for claims in topic_claims.values():
+        flattened_claims.extend(claims)
+
     tracker = EvolutionTracker()
     recommended_reading = tracker.generate_recommended_reading(
         state.get("frontier_topics", []),
-        state.get("normalized_docs", []),
+        flattened_claims,
         top_n=5
     )
     open_questions = tracker.generate_open_questions(
@@ -738,10 +746,24 @@ def output_node(state: AFIState) -> AFIState:
         state.get("frontier_topics", [])
     )
 
+    # Fix 3: Evidence-Backed Insights from aggregated_claims
+    aggregated = state.get("aggregated_claims", [])
+    if aggregated:
+        top_claims = sorted(aggregated, key=lambda c: c.get("count", 1), reverse=True)[:8]
+        insights = [
+            {
+                "insight": f"{c.get('subject', '?')}: {c.get('content', '')}",
+                "evidence": [c.get("doc_id", "")]
+            }
+            for c in top_claims if c.get("subject")
+        ]
+    else:
+        insights = []
+
     memo = memo_gen.generate(
         topics=state.get("frontier_topics", []),
         builder_updates=state.get("builder_updates", []),
-        insights=[],  # 兼容旧格式
+        insights=insights,
         recommended_reading=recommended_reading,
         open_questions=open_questions,
         weekly_summary=state.get("weekly_summary", ""),

@@ -1,7 +1,15 @@
 """AFI Entry Point"""
 import argparse
+import os
 import time
 from datetime import datetime
+
+# Load .env file if present (for TWITTER_COOKIE, DEEPSEEK_API_KEY, etc.)
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass  # dotenv not installed, rely on real environment variables
 
 
 def run_weekly_memo(from_db=False):
@@ -48,7 +56,7 @@ def run_weekly_memo(from_db=False):
         print(f"\n[2/3] generate_insights - Generating insights (LLM)...")
         stage_start = time.time()
         from pipeline.nodes import generate_insights_node
-        state = generate_insights_node(state)
+        state.update(generate_insights_node(state))
         insights_time = time.time() - stage_start
         summary_len = len(state.get("weekly_summary", "") or "")
         briefs_count = len(state.get("topic_briefs", []))
@@ -111,7 +119,7 @@ def run_weekly_memo(from_db=False):
         print(f"\n[5/6] generate_insights - Generating insights (LLM)...")
         stage_start = time.time()
         from pipeline.nodes import generate_insights_node
-        state = generate_insights_node(state)
+        state.update(generate_insights_node(state))
         insights_time = time.time() - stage_start
         summary_len = len(state.get("weekly_summary", "") or "")
         briefs_count = len(state.get("topic_briefs", []))
@@ -361,7 +369,7 @@ def run_analyze(args):
     print(f"\n[2/4] insights    - Generating insights (LLM)...")
     stage_start = time.time()
     from pipeline.nodes import generate_insights_node
-    state = generate_insights_node(state)
+    state.update(generate_insights_node(state))
     insights_time = time.time() - stage_start
     summary_len = len(state.get("weekly_summary", "") or "")
     briefs_count = len(state.get("topic_briefs", []))
@@ -386,6 +394,37 @@ def run_analyze(args):
         print("\nWarning: No memo generated. Check errors above.")
 
     return state
+
+
+def run_clean_github(args):
+    """Remove all GitHub-sourced data from DB (docs, claims, topics)."""
+    from storage import DocStore, ClaimStore, TopicStore
+
+    print("AFI Clean GitHub Data")
+    print("=" * 60)
+
+    if not args.confirm:
+        print("WARNING: This will permanently delete all GitHub-sourced data.")
+        print("Run with --confirm to proceed.")
+        return
+
+    # Delete GitHub docs first
+    deleted_docs = DocStore.delete_by_source_type("github")
+    print(f"  Deleted {deleted_docs} GitHub docs")
+
+    # Delete orphaned claims (claims whose doc_id is no longer in documents table)
+    deleted_claims = ClaimStore.delete_orphaned()
+    print(f"  Deleted {deleted_claims} orphaned claims")
+
+    # Clear all topics (regenerated from remaining Twitter/ArXiv claims)
+    try:
+        deleted_topics = TopicStore.clear_all()
+        print(f"  Cleared {deleted_topics} topic entries (will regenerate on next run)")
+    except Exception as e:
+        print(f"  Warning: failed to clear topics: {e}")
+
+    print("\nGitHub data cleaned. DB now contains Twitter/ArXiv data only.")
+    print("Run 'python run.py weekly --from-db' to regenerate topics and memo.")
 
 
 def run_db_query(args):
@@ -494,6 +533,11 @@ def main():
     query_parser.add_argument("--limit", type=int, default=20,
                             help="Maximum results to return (default 20)")
 
+    # clean-github subcommand
+    clean_parser = subparsers.add_parser("clean-github", help="Remove all GitHub data from DB")
+    clean_parser.add_argument("--confirm", action="store_true",
+                            help="Must be set to actually delete data (safety flag)")
+
     args = parser.parse_args()
 
     if args.command == "weekly":
@@ -510,6 +554,8 @@ def main():
         run_analyze(args)
     elif args.command == "query":
         run_db_query(args)
+    elif args.command == "clean-github":
+        run_clean_github(args)
     else:
         parser.print_help()
 

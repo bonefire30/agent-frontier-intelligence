@@ -41,6 +41,9 @@ Builder动态：{builder_updates}
 相关Claims数: {claims_count}
 来源数量: {evidence_count}
 
+本周具体发现：
+{claims_text}
+
 生成一句话摘要，说明这个 Topic 本周的动态。
 
 要求：
@@ -101,11 +104,25 @@ Builder动态：{builder_updates}
             claims = topic_claims.get(topic_name, [])
             claims_count = len(claims)
 
+            # Build claims text from top claims (with subject+predicate for specificity)
+            claims_text_lines = []
+            for c in claims[:8]:  # Top 8 claims per topic
+                subject = c.get("subject", "?")
+                predicate = c.get("predicate", "?")
+                content = c.get("content", "")
+                if subject and subject != "?":
+                    claims_text_lines.append(f"- {subject}：{predicate}。{content[:100]}")
+                elif content:
+                    claims_text_lines.append(f"- {content[:120]}")
+
+            claims_text = "\n".join(claims_text_lines) if claims_text_lines else "（无具体发现）"
+
             prompt = self.BRIEF_PROMPT.format(
                 topic_name=topic_name,
                 signal_score=topic.get("signal_score", 0),
                 claims_count=claims_count,
-                evidence_count=topic.get("evidence_count", 0)
+                evidence_count=topic.get("evidence_count", 0),
+                claims_text=claims_text
             )
 
             response = self.llm.chat([{"role": "user", "content": prompt}], temperature=0.5)

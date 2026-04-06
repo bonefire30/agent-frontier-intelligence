@@ -99,6 +99,32 @@ class DocStore:
         return doc_ids
 
     @staticmethod
+    def delete_by_source_type(source_type: str) -> int:
+        """
+        Delete all documents of a given source_type.
+
+        Args:
+            source_type: e.g. "github", "twitter"
+
+        Returns:
+            Number of rows deleted
+        """
+        conn = get_db()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "DELETE FROM intelligence_documents WHERE source_type = %s",
+                    (source_type,)
+                )
+            conn.commit()
+            return cur.rowcount
+        except Exception as e:
+            conn.rollback()
+            raise StorageError(f"Failed to delete docs: {e}") from e
+        finally:
+            release_db(conn)
+
+    @staticmethod
     def get_by_id(doc_id: str) -> Optional[dict]:
         """
         Get a document by its doc_id.

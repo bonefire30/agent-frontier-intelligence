@@ -236,3 +236,51 @@ class ClaimStore:
                 return row[0] if row else 0
         finally:
             release_db(conn)
+
+    @staticmethod
+    def delete_by_doc_id_prefix(prefix: str) -> int:
+        """
+        Delete all claims whose doc_id starts with the given prefix.
+        Used to clean up claims from deleted/filtered sources.
+
+        Args:
+            prefix: e.g. "github-" to delete all GitHub-sourced claims
+
+        Returns:
+            Number of rows deleted
+        """
+        conn = get_db()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "DELETE FROM claims WHERE doc_id LIKE %s",
+                    (f"{prefix}%",)
+                )
+            conn.commit()
+            return cur.rowcount
+        except Exception as e:
+            conn.rollback()
+            raise StorageError(f"Failed to delete claims: {e}") from e
+        finally:
+            release_db(conn)
+
+    @staticmethod
+    def delete_orphaned() -> int:
+        """
+        Delete all claims whose doc_id is no longer in intelligence_documents.
+        This cleans up claims from deleted/filtered source docs.
+        """
+        conn = get_db()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    DELETE FROM claims
+                    WHERE doc_id NOT IN (SELECT doc_id FROM intelligence_documents)
+                """)
+            conn.commit()
+            return cur.rowcount
+        except Exception as e:
+            conn.rollback()
+            raise StorageError(f"Failed to delete orphaned claims: {e}") from e
+        finally:
+            release_db(conn)

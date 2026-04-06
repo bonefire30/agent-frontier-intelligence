@@ -179,3 +179,21 @@ class TopicStore:
                 return row[0] if row else 0
         finally:
             release_db(conn)
+
+    @staticmethod
+    def clear_all() -> int:
+        """
+        Delete all topics from the store.
+        Used when switching data sources and regenerating from scratch.
+        """
+        conn = get_db()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM weekly_topics")
+            conn.commit()
+            return cur.rowcount
+        except Exception as e:
+            conn.rollback()
+            raise StorageError(f"Failed to clear topics: {e}") from e
+        finally:
+            release_db(conn)

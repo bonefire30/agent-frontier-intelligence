@@ -6,6 +6,7 @@ Supports batch extraction with partial failure handling
 import os
 import sys
 import json
+import re
 import uuid
 import time
 from typing import List, Optional
@@ -44,6 +45,19 @@ class ClaimExtractor:
         "作者", "用户", "文档", "someone", "this project", "a person", "they",
         "他", "她", "它", "这个人", "该公司", "该团队"
     }
+
+    # Twitter ID pattern: twitter-{8+ hex chars} — not a real entity name
+    TWITTER_ID_PATTERN = re.compile(r"^twitter-[0-9a-f]{8,}$", re.IGNORECASE)
+
+    def _is_generic_subject(self, subject: str) -> bool:
+        """Check if subject is a generic placeholder or Twitter ID."""
+        if not subject:
+            return True
+        if subject in self.GENERIC_SUBJECTS:
+            return True
+        if self.TWITTER_ID_PATTERN.match(subject):
+            return True
+        return False
 
     PROMPT_TEMPLATE = """从以下内容中提取关键声明/观点。主语必须是具体的**人物/团队/项目名**，
 不能是"作者"、"用户"、"文档"、"someone"等泛指。
@@ -121,8 +135,8 @@ topics字段：列出该claim所属的主题标签（不超过3个）。可以�
             data = json.loads(text)
             claims = data.get("claims", [])
 
-            # Filter out generic/vague subjects that are not useful
-            valid_claims = [c for c in claims if c.get("subject", "") not in self.GENERIC_SUBJECTS]
+            # Filter out generic/vague subjects and Twitter IDs
+            valid_claims = [c for c in claims if not self._is_generic_subject(c.get("subject", ""))]
             if not valid_claims and claims:
                 # All subjects were generic — return empty rather than noise
                 return []
@@ -252,8 +266,8 @@ topics字段：列出该claim所属的主题标签（不超过3个）。可以�
                     doc_id = batch[i][0] if i < len(batch) else ""
                     signal_score = batch[i][2] if len(batch[i]) > 2 else 0.5
 
-                    # Filter out generic/vague subjects before enrichment
-                    valid_claims = [c for c in claim_list if c.get("subject", "") not in self.GENERIC_SUBJECTS]
+                    # Filter out generic/vague subjects and Twitter IDs
+                    valid_claims = [c for c in claim_list if not self._is_generic_subject(c.get("subject", ""))]
                     if not valid_claims and claim_list:
                         # All subjects were generic — return empty rather than noise
                         results.append([])
