@@ -7,8 +7,8 @@ import os
 
 # ========== Twitter Configuration ==========
 # Cookie from information-process project
-# TODO: move to environment variable before committing to git
-TWITTER_COOKIE = os.getenv("TWITTER_COOKIE", "guest_id=v1%3A176414018026434562; __cuid=6fe7a21a5e3a478cb9128c72bd6c0394; g_state={\"i_l\":0,\"i_ll\":1764140199038,\"i_b\":\"NNQL5wVol0DhDHLMNCX6o9r1qeu9ShI2NDSF2GccUMA\"}; kdt=ibpj1a1GJCvxvgneG3w2VuOyJrPJXRgQcSqr9hRJ; auth_token=62ac332ef69771ac0c46ffd320b70493b6792139; ct0=feeb30f91c927baba4b32080daceda2330392ffaac8bc7aa8d188c13243401fc5e0b2f82d32789ff0cd7474a55711c3a1094cac74a289cc531402e470f82fdb8105658bc3d3ffd06c02360482ff60e84; twid=u%3D1451173138138472453; d_prefs=MToxLGNvbnNlbnRfdmVyc2lvbjoyLHRleHRfdmVyc2lvbjoxMDAw; guest_id_ads=v1%3A176414018026434562; guest_id_marketing=v1%3A176414018026434562; personalization_id=\"v1_T0ax18S4Y8Y3TbVnG3Nk4Q==\"; lang=en; __cf_bm=PlqQHhDuU42Fadl5R8pGuuc3t6LGsJeOtPo32jzRims-1775378909.5188386-1.0.1.1-t4D5QwmKt_hpoZE.MOkroX.JMtW5xpukJg3mraFhXzyvERJlLiS7OWP7aFFS5aU0N0_Vv_z2artid9BR.Yt.NGsLgkGdFyUvy1plnfZGpZ0M3GrjRV892.LHeYPSEjWc")
+# Set TWITTER_COOKIE environment variable before running
+TWITTER_COOKIE = os.getenv("TWITTER_COOKIE", "")
 
 # Twitter crawler settings
 TWITTER_CONFIG = {

@@ -4,14 +4,11 @@ PostgreSQL schema setup for intelligence documents, entities, and claims
 """
 
 CREATE_TABLES_SQL = """
--- Drop existing tables if they exist (for clean migration)
-DROP TABLE IF EXISTS claim_evidence CASCADE;
-DROP TABLE IF EXISTS claims CASCADE;
-DROP TABLE IF EXISTS entities CASCADE;
-DROP TABLE IF EXISTS intelligence_documents CASCADE;
+-- Create tables if they don't exist (idempotent migration)
+-- Use Alembic for future schema changes
 
 -- Intelligence Documents table
-CREATE TABLE intelligence_documents (
+CREATE TABLE IF NOT EXISTS intelligence_documents (
     doc_id VARCHAR(255) PRIMARY KEY,
     source_id VARCHAR(255) NOT NULL,
     source_type VARCHAR(50) NOT NULL CHECK (source_type IN ('twitter', 'github', 'arxiv')),
@@ -27,7 +24,7 @@ CREATE TABLE intelligence_documents (
 );
 
 -- Entities table
-CREATE TABLE entities (
+CREATE TABLE IF NOT EXISTS entities (
     entity_id VARCHAR(255) PRIMARY KEY,
     name VARCHAR(255) NOT NULL UNIQUE,
     aliases TEXT[],
@@ -42,7 +39,7 @@ CREATE TABLE entities (
 );
 
 -- Claims table
-CREATE TABLE claims (
+CREATE TABLE IF NOT EXISTS claims (
     claim_id VARCHAR(255) PRIMARY KEY,
     doc_id VARCHAR(255) NOT NULL,
     content TEXT NOT NULL,
@@ -54,36 +51,36 @@ CREATE TABLE claims (
 );
 
 -- Claim-Evidence linking table (many-to-many)
-CREATE TABLE claim_evidence (
+CREATE TABLE IF NOT EXISTS claim_evidence (
     claim_id VARCHAR(255) NOT NULL REFERENCES claims(claim_id) ON DELETE CASCADE,
     doc_id VARCHAR(255) NOT NULL REFERENCES intelligence_documents(doc_id) ON DELETE CASCADE,
     linked_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (claim_id, doc_id)
 );
 
--- Indexes for common queries
+-- Indexes for common queries (idempotent - skip if already exists)
 
 -- intelligence_documents indexes
-CREATE INDEX idx_docs_source_type ON intelligence_documents(source_type);
-CREATE INDEX idx_docs_published_at ON intelligence_documents(published_at DESC);
-CREATE INDEX idx_docs_collected_at ON intelligence_documents(collected_at DESC);
-CREATE INDEX idx_docs_source_id ON intelligence_documents(source_id);
+CREATE INDEX IF NOT EXISTS idx_docs_source_type ON intelligence_documents(source_type);
+CREATE INDEX IF NOT EXISTS idx_docs_published_at ON intelligence_documents(published_at DESC);
+CREATE INDEX IF NOT EXISTS idx_docs_collected_at ON intelligence_documents(collected_at DESC);
+CREATE INDEX IF NOT EXISTS idx_docs_source_id ON intelligence_documents(source_id);
 
 -- entities indexes
-CREATE INDEX idx_entities_name ON entities(name);
-CREATE INDEX idx_entities_type ON entities(entity_type);
-CREATE INDEX idx_entities_domain ON entities(domain);
-CREATE INDEX idx_entities_last_seen ON entities(last_seen DESC);
+CREATE INDEX IF NOT EXISTS idx_entities_name ON entities(name);
+CREATE INDEX IF NOT EXISTS idx_entities_type ON entities(entity_type);
+CREATE INDEX IF NOT EXISTS idx_entities_domain ON entities(domain);
+CREATE INDEX IF NOT EXISTS idx_entities_last_seen ON entities(last_seen DESC);
 
 -- claims indexes
-CREATE INDEX idx_claims_subject ON claims(subject);
-CREATE INDEX idx_claims_sentiment ON claims(sentiment);
-CREATE INDEX idx_claims_novelty ON claims(novelty);
-CREATE INDEX idx_claims_created_at ON claims(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_claims_subject ON claims(subject);
+CREATE INDEX IF NOT EXISTS idx_claims_sentiment ON claims(sentiment);
+CREATE INDEX IF NOT EXISTS idx_claims_novelty ON claims(novelty);
+CREATE INDEX IF NOT EXISTS idx_claims_created_at ON claims(created_at DESC);
 
 -- claim_evidence indexes
-CREATE INDEX idx_evidence_claim_id ON claim_evidence(claim_id);
-CREATE INDEX idx_evidence_doc_id ON claim_evidence(doc_id);
+CREATE INDEX IF NOT EXISTS idx_evidence_claim_id ON claim_evidence(claim_id);
+CREATE INDEX IF NOT EXISTS idx_evidence_doc_id ON claim_evidence(doc_id);
 """
 
 

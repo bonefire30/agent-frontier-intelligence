@@ -56,6 +56,8 @@ Builder动态：{builder_updates}
 关键证据数：{evidence_count}
 趋势：{trend}
 
+{evidence_section}
+
 请写一段200-300字的深度分析，包含：
 - 现状：本周发生了什么，具体是谁（哪个团队/项目）做了什么
 - 驱动因素：为什么这个趋势出现
@@ -114,6 +116,79 @@ Builder动态：{builder_updates}
 
         return briefs
 
+    def _build_topic_description(self, topic_name: str, claims: List[Dict]) -> str:
+        """
+        Dynamically generate a topic description from the claims.
+
+        Extracts key subjects, predicates, and patterns to give the LLM
+        actual context about this topic rather than a generic placeholder.
+
+        Args:
+            topic_name: Name of the topic
+            claims: List of claims for this topic
+
+        Returns:
+            A paragraph describing what this topic is about, synthesized from claims
+        """
+        if not claims:
+            return f"{topic_name} is a key topic in agent engineering."
+
+        # Extract unique subjects and predicates to understand what this topic is about
+        subjects = list(dict.fromkeys(
+            c.get("subject", "") for c in claims[:20] if c.get("subject")
+        ))
+        predicates = list(dict.fromkeys(
+            c.get("predicate", "") for c in claims[:20] if c.get("predicate")
+        ))
+
+        subjects_str = "、".join(subjects[:5]) if subjects else "various teams"
+        predicates_str = "、".join(predicates[:5]) if predicates else "made significant moves"
+
+        prompt = f"""Given these claims about the topic "{topic_name}":
+
+Claims:
+{chr(10).join(f"- {c.get('subject', '?')}: {c.get('predicate', '?')}. {c.get('content', '')[:200]}" for c in claims[:10])}
+
+Generate a 2-sentence topic description that:
+1. Explains what "{topic_name}" is about (what it refers to, who is involved)
+2. Identifies the key activity pattern (what are teams/projects doing with this)
+
+Write in Chinese. Be specific, not generic. Focus on concrete facts from the claims above.
+Do not use generic phrases like "is a key topic in agent engineering".
+"""
+        description = self.llm.chat([{"role": "user", "content": prompt}], temperature=0.5)
+        return description.strip()
+
+    def _build_evidence_snippets(self, claims: List[Dict], top_n: int = 3) -> str:
+        """
+        Extract top raw content snippets from claims to serve as evidence.
+
+        Args:
+            claims: List of claims, some with raw_content attached
+            top_n: Number of evidence snippets to return
+
+        Returns:
+            String of top evidence snippets
+        """
+        snippets = []
+        for claim in claims[:15]:  # Scan top 15 claims
+            raw = claim.get("raw_content", "")
+            if raw and len(raw) > 20:
+                # Truncate to ~200 chars for context
+                snippet = raw[:200].strip()
+                if snippet not in snippets:  # Dedupe
+                    snippets.append(snippet)
+            if len(snippets) >= top_n:
+                break
+
+        if not snippets:
+            return ""
+
+        snippets_str = "\n".join(
+            f"[{i+1}] {s}..." for i, s in enumerate(snippets)
+        )
+        return f"\n关键原文片段：\n{snippets_str}\n"
+
     def generate_deep_analysis(self, topics: List[Dict], topic_claims: Dict[str, List[Dict]],
                               docs: List[Dict]) -> List[Dict]:
         """C类洞察：Top 3 Topics 深度分析（200-300字结构化段落）"""
@@ -121,22 +196,31 @@ Builder动态：{builder_updates}
         for topic in topics[:3]:
             topic_name = topic["topic"]
             claims = topic_claims.get(topic_name, [])
+
+            # P1-2: Dynamic topic_description from claims (not hardcoded)
+            topic_description = self._build_topic_description(topic_name, claims)
+
+            # P1-1: Attach top 3 raw_content snippets as evidence
+            evidence_snippets = self._build_evidence_snippets(claims)
             claims_text = "; ".join([c.get("content", "")[:150] for c in claims[:10]])
             trend = topic.get("trend", "stable")
+            evidence_section = evidence_snippets if evidence_snippets else "(无原文片段)"
 
             prompt = self.DEEP_PROMPT.format(
                 topic_name=topic_name,
-                topic_description=f"{topic_name} is a key topic in agent engineering",
+                topic_description=topic_description,
                 claims_text=claims_text or "No specific claims found",
                 evidence_count=topic.get("evidence_count", 0),
-                trend=trend
+                trend=trend,
+                evidence_section=evidence_section,
             )
 
             response = self.llm.chat([{"role": "user", "content": prompt}], temperature=0.7)
             deep_analyses.append({
                 "topic": topic_name,
                 "analysis": response.strip(),
-                "signal_score": topic.get("signal_score", 0)
+                "signal_score": topic.get("signal_score", 0),
+                "topic_description": topic_description,  # Store for debugging/transparency
             })
 
         return deep_analyses

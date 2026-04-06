@@ -4,23 +4,50 @@ from collections import Counter
 class TopicAnalyzer:
     """Intelligence System 的分析模块 - 关联、聚合、评分、趋势"""
 
-    def correlate_claims_with_topics(self, topics: List[Dict], claims: List[Dict]) -> Dict[str, List[Dict]]:
-        """把 claims 归到对应 topic 下"""
+    def correlate_claims_with_topics(
+        self, topics: List[Dict], claims: List[Dict], docs: List[Dict] = None
+    ) -> Dict[str, List[Dict]]:
+        """
+        把 claims 归到对应 topic 下，并附上每条 claim 对应的原文片段（raw_content）。
+
+        Args:
+            topics: List of topic dicts
+            claims: List of claim dicts
+            docs: Optional list of doc dicts (used to look up raw_content for each claim)
+
+        Returns:
+            Dict mapping topic name -> list of claims (each claim may include raw_content)
+        """
         topic_claims = {t["topic"]: [] for t in topics}
         topic_lower = {t["topic"].lower(): t["topic"] for t in topics}
 
+        # Build doc_id -> raw_content lookup
+        doc_content: Dict[str, str] = {}
+        if docs:
+            for d in docs:
+                doc_id = d.get("doc_id", "")
+                raw = d.get("raw_content", "")
+                if doc_id and raw:
+                    doc_content[doc_id] = raw
+
         for claim in claims:
-            claim_topics = claim.get("topic_candidates", [])
-            claim_text = claim.get("content", "").lower()
+            # Attach raw_content from original doc if available
+            enriched = dict(claim)
+            doc_id = claim.get("doc_id", "")
+            if doc_id and doc_id in doc_content and not enriched.get("raw_content"):
+                enriched["raw_content"] = doc_content[doc_id]
+
+            claim_topics = enriched.get("topic_candidates", [])
+            claim_text = enriched.get("content", "").lower()
 
             for ct in claim_topics:
                 if ct in topic_lower:
-                    topic_claims[topic_lower[ct]].append(claim)
+                    topic_claims[topic_lower[ct]].append(enriched)
 
             for t_lower, t_orig in topic_lower.items():
                 if t_lower in claim_text:
-                    if claim not in topic_claims[t_orig]:
-                        topic_claims[t_orig].append(claim)
+                    if enriched not in topic_claims[t_orig]:
+                        topic_claims[t_orig].append(enriched)
 
         return topic_claims
 

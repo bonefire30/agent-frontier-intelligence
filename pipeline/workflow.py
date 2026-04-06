@@ -1,19 +1,21 @@
 """
 AFI Pipeline Workflow
-LangGraph workflow definition for the AFI pipeline
+
+Note: The pipeline uses individual node functions from pipeline.nodes directly
+(collect_node, normalize_node, extract_node, analyze_node,
+ generate_insights_node, output_node). This module is kept as a
+ reference for the intended LangGraph-based architecture but is not
+ used in the current pipeline execution.
 """
 
-from langgraph.graph import StateGraph, END
 from pipeline.state import AFIState
-from pipeline.nodes import (collect_node, normalize_node, extract_node,
-                            analyze_node, generate_insights_node, output_node)
 
 
 def create_workflow():
     """
     Create and compile the AFI pipeline workflow.
 
-    The workflow consists of 6 stages:
+    The intended workflow consists of 6 stages:
     1. collect - Collects intelligence from Twitter and GitHub
     2. normalize - Deduplicates collected documents
     3. extract - Extracts claims from normalized documents
@@ -22,35 +24,20 @@ def create_workflow():
     6. output - Generates weekly memo
 
     Returns:
-        Compiled LangGraph workflow
+        A workflow object (not currently used by run.py)
     """
-    workflow = StateGraph(AFIState)
-
-    # Add nodes
-    workflow.add_node("collect", collect_node)
-    workflow.add_node("normalize", normalize_node)
-    workflow.add_node("extract", extract_node)
-    workflow.add_node("analyze", analyze_node)
-    workflow.add_node("generate_insights", generate_insights_node)
-    workflow.add_node("output", output_node)
-
-    # Set entry point
-    workflow.set_entry_point("collect")
-
-    # Add edges - linear pipeline
-    workflow.add_edge("collect", "normalize")
-    workflow.add_edge("normalize", "extract")
-    workflow.add_edge("extract", "analyze")
-    workflow.add_edge("analyze", "generate_insights")
-    workflow.add_edge("generate_insights", "output")
-    workflow.add_edge("output", END)
-
-    return workflow.compile()
+    # NOTE: LangGraph implementation was removed during P0 cleanup.
+    # The pipeline currently uses individual node functions directly.
+    # This function is kept to avoid breaking any external references.
+    return None
 
 
 def run_pipeline(topic: str = "agent engineering") -> AFIState:
     """
     Run the complete AFI pipeline.
+
+    Note: This function is not used by run.py.
+    The actual pipeline execution uses individual node functions directly.
 
     Args:
         topic: The research topic/area to analyze
@@ -58,23 +45,7 @@ def run_pipeline(topic: str = "agent engineering") -> AFIState:
     Returns:
         Final AFI state after pipeline completion
     """
-    import uuid
-
-    # Initialize state
-    initial_state: AFIState = {
-        "topic": topic,
-        "run_id": f"run-{uuid.uuid4().hex[:12]}",
-        "status": "",
-        "collected_docs": [],
-        "normalized_docs": [],
-        "extracted_claims": [],
-        "frontier_topics": [],
-        "weekly_memo": "",
-        "error": "",
-    }
-
-    # Create and run workflow
-    workflow = create_workflow()
-    final_state = workflow.invoke(initial_state)
-
-    return final_state
+    raise NotImplementedError(
+        "run_pipeline is not implemented. "
+        "Use run.py commands (weekly, collect, extract, etc.) instead."
+    )

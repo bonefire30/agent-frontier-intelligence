@@ -28,7 +28,8 @@ class WeeklyMemoGenerator:
         open_questions: List[Dict] = None,
         weekly_summary: str = None,
         topic_briefs: List[Dict] = None,
-        deep_analysis: List[Dict] = None
+        deep_analysis: List[Dict] = None,
+        trends: List[Dict] = None
     ) -> str:
         """
         Generate weekly frontier memo.
@@ -53,11 +54,14 @@ class WeeklyMemoGenerator:
                 Each dict should have: topic, brief
             deep_analysis: List of deep analysis dicts (C类洞察)
                 Each dict should have: topic, analysis
+            trends: List of trend dicts from analyzer.detect_trends()
+                Each dict has: topic, direction, change_pct, current_score, previous_score
 
         Returns:
             Formatted markdown memo string
         """
         today = date.today().strftime("%Y-%m-%d")
+        trends = trends or []
 
         lines = []
 
@@ -78,6 +82,24 @@ class WeeklyMemoGenerator:
                 self.FALLBACK_WEEKLY_SUMMARY,
                 "",
             ])
+
+        # P1-4: Trend comparison section
+        if trends:
+            emerging = [t for t in trends if t.get("direction") == "emerging"]
+            trending_up = [t for t in trends if t.get("direction") == "trending_up"]
+            trending_down = [t for t in trends if t.get("direction") == "trending_down"]
+            stable = [t for t in trends if t.get("direction") == "stable"]
+
+            lines.append("## 本周 vs 上周趋势")
+            if emerging:
+                lines.append(f"**新出现**: {', '.join(t['topic'] for t in emerging)}")
+            if trending_up:
+                lines.append(f"**上升中**: {', '.join(f\"{t['topic']}(+{t.get('change_pct', 0):.0f}%)\" for t in trending_up)}")
+            if trending_down:
+                lines.append(f"**回落中**: {', '.join(f\"{t['topic']}({t.get('change_pct', 0):.0f}%)\" for t in trending_down)}")
+            if stable:
+                lines.append(f"**稳定**: {', '.join(t['topic'] for t in stable)}")
+            lines.append("")
 
         lines.append("## Top Emerging Themes")
 

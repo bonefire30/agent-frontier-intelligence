@@ -1,6 +1,7 @@
 """
 AFI Pipeline Module
-LangGraph-based workflow for Agent Frontier Intelligence
+Decoupled pipeline nodes for Agent Frontier Intelligence.
+The pipeline uses individual node functions directly (not LangGraph).
 """
 
 from pipeline.state import AFIState

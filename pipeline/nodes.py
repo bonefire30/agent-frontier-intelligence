@@ -642,8 +642,8 @@ def analyze_node(state: AFIState) -> AFIState:
 
     analyzer = TopicAnalyzer()
 
-    # 关联 claims ↔ topics
-    topic_claims = analyzer.correlate_claims_with_topics(frontier_topics, all_claims)
+    # 关联 claims ↔ topics（附上 raw_content 以便生成深度分析上下文）
+    topic_claims = analyzer.correlate_claims_with_topics(frontier_topics, all_claims, docs=docs)
 
     # 聚合相似 claims
     aggregated_claims = analyzer.aggregate_claims(all_claims)
@@ -746,7 +746,8 @@ def output_node(state: AFIState) -> AFIState:
         open_questions=open_questions,
         weekly_summary=state.get("weekly_summary", ""),
         topic_briefs=state.get("topic_briefs", []),
-        deep_analysis=state.get("deep_analysis", [])
+        deep_analysis=state.get("deep_analysis", []),
+        trends=state.get("trends", [])
     )
 
     # Persist memo to DB

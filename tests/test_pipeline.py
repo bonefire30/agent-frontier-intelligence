@@ -70,30 +70,12 @@ def test_afi_state_full_initialization():
     assert len(state["frontier_topics"]) == 1
 
 
-def test_create_workflow():
-    """Test workflow creation and compilation."""
+def test_workflow_stub():
+    """Test that create_workflow returns None (LangGraph removed during P0 cleanup)."""
     from pipeline.workflow import create_workflow
 
     workflow = create_workflow()
-    assert workflow is not None
-
-
-def test_workflow_has_required_nodes():
-    """Test that the workflow has all required nodes."""
-    from pipeline.workflow import create_workflow
-
-    workflow = create_workflow()
-
-    # The compiled workflow should have nodes
-    assert hasattr(workflow, 'nodes')
-
-    # Check node names exist
-    node_names = list(workflow.nodes.keys())
-    assert "collect" in node_names
-    assert "normalize" in node_names
-    assert "extract" in node_names
-    assert "analyze" in node_names
-    assert "output" in node_names
+    assert workflow is None
 
 
 def test_nodes_import():

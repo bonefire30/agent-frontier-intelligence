@@ -1,6 +1,6 @@
 """
 AFI Pipeline State Definition
-Defines the shared state structure for the LangGraph workflow
+Defines the shared state structure passed between pipeline nodes.
 """
 
 from typing import TypedDict, List, Dict

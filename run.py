@@ -2,8 +2,6 @@
 import argparse
 import time
 from datetime import datetime
-from pipeline.workflow import create_workflow
-from output.query_cli import QueryCLI
 
 
 def run_weekly_memo(from_db=False):
@@ -72,7 +70,6 @@ def run_weekly_memo(from_db=False):
 
     else:
         # ---- full pipeline mode ----
-        workflow = create_workflow()
 
         # Stage 1: Collect
         print("\n[1/6] collect       - Collecting from GitHub/Twitter...")
@@ -140,12 +137,6 @@ def run_weekly_memo(from_db=False):
         print("\nWarning: No memo generated. Check errors above.")
 
     return state
-
-
-def run_query(args=None):
-    """Run query CLI"""
-    cli = QueryCLI()
-    cli.run(args)
 
 
 def run_extract(args):

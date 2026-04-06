@@ -63,10 +63,17 @@ class ClaimExtractor:
       "predicate": "谓语（做了什么/说了什么）",
       "content": "声明内容摘要",
       "sentiment": "positive|neutral|negative",
-      "novelty": "new|evolving|established"
+      "novelty": "new|evolving|established",
+      "topics": ["相关主题标签1", "相关主题标签2"]
     }}
   ]
-}}"""
+}}
+
+topics字段：列出该claim所属的主题标签（不超过3个）。可以是：
+- 技术名称：LangChain、Claude、MCP、RAG
+- 应用场景：代码生成、自动化测试、数据提取
+- 概念：多Agent系统、工具调用、推理增强
+不要使用"AI"、"机器学习"等过于宽泛的标签。"""
 
     def __init__(self, llm_client: LLMClient = None, batch_size: int = None):
         """
@@ -122,9 +129,18 @@ class ClaimExtractor:
             claims = valid_claims
 
             # Enrich claims with IDs and empty evidence links
+            # P1-3: Use LLM-provided topics if available, fall back to keyword inference
             enriched_claims = []
             for claim in claims:
                 claim_text = f"{claim.get('subject', '')} {claim.get('predicate', '')} {claim.get('content', '')}"
+
+                # P1-3: Prefer LLM-extracted free-form topics, fall back to keyword matching
+                llm_topics = claim.get("topics", [])
+                if llm_topics and isinstance(llm_topics, list):
+                    topic_candidates = [t.strip() for t in llm_topics if t.strip()]
+                else:
+                    topic_candidates = _infer_topic_candidates(claim_text)
+
                 enriched_claim = {
                     "claim_id": f"claim-{uuid.uuid4().hex[:12]}",
                     "doc_id": doc_id,
@@ -134,7 +150,7 @@ class ClaimExtractor:
                     "sentiment": claim.get("sentiment", "neutral"),
                     "novelty": claim.get("novelty", "established"),
                     "evidence_links": [],  # To be filled by EvidenceLinker
-                    "topic_candidates": _infer_topic_candidates(claim_text),
+                    "topic_candidates": topic_candidates,
                 }
                 enriched_claims.append(enriched_claim)
 
@@ -247,6 +263,14 @@ class ClaimExtractor:
                     enriched_claims = []
                     for claim in claim_list:
                         claim_text = f"{claim.get('subject', '')} {claim.get('predicate', '')} {claim.get('content', '')}"
+
+                        # P1-3: Prefer LLM-extracted free-form topics, fall back to keyword matching
+                        llm_topics = claim.get("topics", [])
+                        if llm_topics and isinstance(llm_topics, list):
+                            topic_candidates = [t.strip() for t in llm_topics if t.strip()]
+                        else:
+                            topic_candidates = _infer_topic_candidates(claim_text)
+
                         enriched_claim = {
                             "claim_id": f"claim-{uuid.uuid4().hex[:12]}",
                             "doc_id": doc_id,
@@ -256,7 +280,7 @@ class ClaimExtractor:
                             "sentiment": claim.get("sentiment", "neutral"),
                             "novelty": claim.get("novelty", "established"),
                             "evidence_links": [],
-                            "topic_candidates": _infer_topic_candidates(claim_text),
+                            "topic_candidates": topic_candidates,
                             "signal_score": signal_score,
                         }
                         enriched_claims.append(enriched_claim)
@@ -296,11 +320,18 @@ class ClaimExtractor:
         "predicate": "谓语（做了什么/说了什么）",
         "content": "声明内容摘要",
         "sentiment": "positive|neutral|negative",
-        "novelty": "new|evolving|established"
+        "novelty": "new|evolving|established",
+        "topics": ["相关主题标签1", "相关主题标签2"]
       }}
     ],
     ...
   ]
 }}
+
+topics字段：列出该claim所属的主题标签（不超过3个）。可以是：
+- 技术名称：LangChain、Claude、MCP、RAG
+- 应用场景：代码生成、自动化测试、数据提取
+- 概念：多Agent系统、工具调用、推理增强
+不要使用"AI"、"机器学习"等过于宽泛的标签。
 
 每个文档对应claims_per_doc中的一个数组。"""
