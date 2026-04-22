@@ -11,6 +11,7 @@
 AFI 是一个自动化情报采集 + 生成系统，专注于 AI Agent 这个快速演进的领域。
 
 每周自动抓取 Twitter 和 GitHub 的高信号内容，通过 LLM 提取结构化的声明（claims），生成一份可读的每周简报 — 包含：
+
 - **本周最值得关注的趋势**（具体的主语 + 动作）
 - **关键选手的关键动作**（谁发布了什么、收购了什么、推出了什么框架）
 - **前沿主题排行**（按信号分排序）
@@ -29,14 +30,16 @@ Twitter/GitHub     去重+Dedup        批量LLM提取        主题检测+关�
 
 ### 六个阶段
 
-| 阶段 | 做什么 | 关键技术 |
-|------|--------|---------|
-| `collect` | 爬取 Twitter + GitHub | TwitterCookie 认证，GitHub REST API |
-| `normalize` | 去重 | 相似度 dedup |
-| `extract` | **批量 LLM 提取 claims** | DeepSeek LLM，每批 10 条，自动重试 + backoff |
-| `analyze` | 主题检测 + 实体追踪 | FrontierTopicDetector + BuilderProfiler |
-| `generate_insights` | **三层洞察生成** | A类(总览) / B类(主题摘要) / C类(深度分析) |
-| `output` | 输出周报 markdown | 持久化到 PostgreSQL |
+
+| 阶段                  | 做什么                  | 关键技术                                    |
+| ------------------- | -------------------- | --------------------------------------- |
+| `collect`           | 爬取 Twitter + GitHub  | TwitterCookie 认证，GitHub REST API        |
+| `normalize`         | 去重                   | 相似度 dedup                               |
+| `extract`           | **批量 LLM 提取 claims** | DeepSeek LLM，每批 10 条，自动重试 + backoff     |
+| `analyze`           | 主题检测 + 实体追踪          | FrontierTopicDetector + BuilderProfiler |
+| `generate_insights` | **三层洞察生成**           | A类(总览) / B类(主题摘要) / C类(深度分析)            |
+| `output`            | 输出周报 markdown        | 持久化到 PostgreSQL                         |
+
 
 ### 亮点设计
 
@@ -172,17 +175,9 @@ pytest tests/ -v
 ```
 
 当前测试覆盖：
+
 - `test_claim_extractor.py` — 批量提取 + 部分失败降级
 - `test_llm_client.py` — 429/500 错误重试 + backoff
 - `test_builder_profiler.py` — GitHub release → builder update
 - `test_weekly_memo.py` — fallback 文本生成
 
----
-
-## 简历可讲的部分
-
-1. **用 AI 加速开发** — 全程用 LLM 辅助开发，独立完成完整的数据 pipeline
-2. **批量 LLM 处理** — 发现 N×1 顺序调用太慢，重构为批量处理，将耗时从 ~57min 降到 ~10min
-3. **Decoupled CLI 架构** — 将耦合的 collect+extract 解耦，支持独立运行，避免每次改代码都要重爬数据
-4. **DB Schema 调试** — 自己排查 PostgreSQL migration 和 ORM store 之间的 schema 不匹配
-5. **三层洞察生成** — 用 LLM 做结构化的情报分析（A类总览 / B类摘要 / C类深度分析）
