@@ -255,3 +255,52 @@ class DocStore:
             ]
         finally:
             release_db(conn)
+
+    @staticmethod
+    def search(keyword: str, days: int = 14, limit: int = 10) -> List[dict]:
+        """
+        Full-text search raw documents (e.g. tweets) by keyword with time window.
+
+        Args:
+            keyword: ILIKE on raw_content
+            days: Only documents collected within the last N days
+            limit: Max rows
+
+        Returns:
+            List of dicts with doc_id, source_type, source_url, snippet (first 300 chars),
+            signal_score, published_at, collected_at
+        """
+        conn = get_db()
+        try:
+            pattern = f"%{keyword}%"
+            sql = """
+            SELECT doc_id, source_id, source_type, source_url,
+                   LEFT(raw_content, 300) AS snippet,
+                   raw_content,
+                   signal_score, published_at, collected_at
+            FROM intelligence_documents
+            WHERE raw_content ILIKE %s
+              AND collected_at >= (NOW() - (%s::integer * INTERVAL '1 day'))
+            ORDER BY signal_score DESC NULLS LAST, collected_at DESC
+            LIMIT %s
+            """
+            with conn.cursor() as cur:
+                cur.execute(sql, (pattern, days, limit))
+                rows = cur.fetchall()
+
+            out = []
+            for row in rows:
+                out.append({
+                    "doc_id": row[0],
+                    "source_id": row[1],
+                    "source_type": row[2],
+                    "source_url": row[3] or "",
+                    "snippet": row[4] or "",
+                    "raw_content": row[5] or "",
+                    "signal_score": float(row[6]) if row[6] is not None else 0.0,
+                    "published_at": row[7],
+                    "collected_at": row[8],
+                })
+            return out
+        finally:
+            release_db(conn)

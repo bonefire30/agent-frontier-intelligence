@@ -1,0 +1,712 @@
+[
+  {
+    "doc_id": "arxiv-45f3a44f0604",
+    "title": "No Single Best Model for Diversity: Learning a Router for Sample Diversity",
+    "claims_count": 2,
+    "claims": [
+      {
+        "subject": "Yuhan Liu, Fangyuan Xu, Vishakh Padmakumar, Daphne Ippolito, Eunsol Choi",
+        "content": "多样性覆盖率（diversity coverage）作为评估指标，用于衡量预测答案集相对于同等规模最佳可能答案集的质量。",
+        "sentiment": "neutral",
+        "novelty": "new"
+      },
+      {
+        "subject": "Yuhan Liu, Fangyuan Xu, Vishakh Padmakumar, Daphne Ippolito, Eunsol Choi",
+        "content": "没有单一的最佳模型适用于多样性任务，需要学习一个路由器来处理样本多样性。",
+        "sentiment": "neutral",
+        "novelty": "new"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-4e9f01e89165",
+    "title": "VOID: Video Object and Interaction Deletion",
+    "claims_count": 2,
+    "claims": [
+      {
+        "subject": "Saman Motamed, William Harvey, Benjamin Klein, Luc Van Gool, Zhuoning Yuan 等",
+        "content": "VOID框架，旨在复杂场景下执行物理上合理的修复。",
+        "sentiment": "positive",
+        "novelty": "new"
+      },
+      {
+        "subject": "Saman Motamed, William Harvey, Benjamin Klein, Luc Van Gool, Zhuoning Yuan 等",
+        "content": "现有视频对象移除方法擅长修复对象“背后”的内容和外观层面的伪影，但在处理对象间显著交互（如碰撞）时失败。",
+        "sentiment": "negative",
+        "novelty": "evolving"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-e7659d3605f7",
+    "title": "Beyond the Assistant Turn: User Turn Generation as a Probe of Interaction Awareness in Language Models",
+    "claims_count": 2,
+    "claims": [
+      {
+        "subject": "Sarath Shekkizhar, Romain Cosentino, Adam Earle",
+        "content": "用户轮次生成作为一种探测方法，用于评估模型权重中编码的交互感知能力。",
+        "sentiment": "neutral",
+        "novelty": "new"
+      },
+      {
+        "subject": "Sarath Shekkizhar, Romain Cosentino, Adam Earle",
+        "content": "标准LLM基准仅评估助手轮次，未衡量LLM是否对助手响应之后的内容具有感知。",
+        "sentiment": "neutral",
+        "novelty": "evolving"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-e9f240a7321c",
+    "title": "APITestGenie: Generating Web API Tests from Requirements and API Specifications with LLMs",
+    "claims_count": 2,
+    "claims": [
+      {
+        "subject": "André Pereira, Bruno Lima, João Pascoal Faria",
+        "content": "APITestGenie工具，利用LLM、RAG和提示工程，直接从业务需求和OpenAPI规范自动生成API集成测试。",
+        "sentiment": "positive",
+        "novelty": "new"
+      },
+      {
+        "subject": "André Pereira, Bruno Lima, João Pascoal Faria",
+        "content": "创建有意义的、可执行的Web API测试脚本在很大程度上是手动、耗时且容易出错的任务。",
+        "sentiment": "negative",
+        "novelty": "established"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-3ebd41544607",
+    "title": "Experience as a Compass: Multi-agent RAG with Evolving Orchestration and Agent Prompts",
+    "claims_count": 2,
+    "claims": [
+      {
+        "subject": "Sha Li, Naren Ramakrishnan",
+        "content": "两个关键限制：缺乏持续自适应的编排机制，以及个体代理缺乏行为层面的学习。",
+        "sentiment": "neutral",
+        "novelty": "new"
+      },
+      {
+        "subject": "Sha Li, Naren Ramakrishnan",
+        "content": "现有的多代理RAG方法依赖静态代理行为和固定的编排策略，导致在多样化、多跳任务上性能脆弱。",
+        "sentiment": "negative",
+        "novelty": "evolving"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-2822eb46be62",
+    "title": "Procedural Knowledge at Scale Improves Reasoning",
+    "claims_count": 2,
+    "claims": [
+      {
+        "subject": "Di Wu, Devendra Singh Sachan, Wen-tau Yih, Mingda Chen",
+        "content": "推理记忆（Reasoning Memory），一个用于推理模型的RAG框架，明确捕获和重用程序性知识。",
+        "sentiment": "positive",
+        "novelty": "new"
+      },
+      {
+        "subject": "Di Wu, Devendra Singh Sachan, Wen-tau Yih, Mingda Chen",
+        "content": "现有测试时扩展方法将每个问题孤立处理，未能系统性地重用先前推理轨迹中的知识，特别是程序性知识。",
+        "sentiment": "negative",
+        "novelty": "evolving"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-4bd29cda8ae0",
+    "title": "AI Engineering Blueprint for On-Premises Retrieval-Augmented Generation Systems",
+    "claims_count": 2,
+    "claims": [
+      {
+        "subject": "Nicolas Weeger, Jakob Winkler, Annika Stiehl, Jóakim von Kistowski, Christian Uhl 等",
+        "content": "一份全面的AI工程蓝图，用于本地检索增强生成系统。",
+        "sentiment": "positive",
+        "novelty": "new"
+      },
+      {
+        "subject": "Nicolas Weeger, Jakob Winkler, Annika Stiehl, Jóakim von Kistowski, Christian Uhl 等",
+        "content": "严格的数据保护法规迫使许多组织无法使用基于云的服务，需要本地部署，但全面的本地实施框架仍然稀缺。",
+        "sentiment": "neutral",
+        "novelty": "established"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-40899a098cdd",
+    "title": "Adaptive Stopping for Multi-Turn LLM Reasoning",
+    "claims_count": 2,
+    "claims": [
+      {
+        "subject": "Xiaofan Zhou, Huy Nguyen, Bo Yu, Chenxi Liu, Lu Cheng",
+        "content": "自适应停止（Adaptive Stopping）作为多轮LLM推理的一个关键挑战和研究方向。",
+        "sentiment": "neutral",
+        "novelty": "new"
+      },
+      {
+        "subject": "Xiaofan Zhou, Huy Nguyen, Bo Yu, Chenxi Liu, Lu Cheng",
+        "content": "现有多轮LLM推理方法依赖启发式停止规则或固定的轮次预算，无法保证最终预测在停止时仍然正确。",
+        "sentiment": "negative",
+        "novelty": "evolving"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-16f0ecdef23f",
+    "title": "From BM25 to Corrective RAG: Benchmarking Retrieval Strategies for Text-and-Table Documents",
+    "claims_count": 2,
+    "claims": [
+      {
+        "subject": "Meftun Akarsu, Recep Kaan Karaman, Christopher Mierbach",
+        "content": "在具有挑战性的金融QA基准上，对十种检索策略（涵盖稀疏、稠密、混合融合、交叉编码器重排序等）进行基准测试。",
+        "sentiment": "neutral",
+        "novelty": "new"
+      },
+      {
+        "subject": "Meftun Akarsu, Recep Kaan Karaman, Christopher Mierbach",
+        "content": "对于包含文本和表格数据的异构文档，现代检索方法缺乏系统性的比较。",
+        "sentiment": "neutral",
+        "novelty": "established"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-6a904157e624",
+    "title": "AI in Insurance: Adaptive Questionnaires for Improved Risk Profiling",
+    "claims_count": 2,
+    "claims": [
+      {
+        "subject": "Diogo Silva, João Teixeira, Bruno Lima",
+        "content": "ARQuest框架，利用LLM和替代数据源创建个性化、自适应的问卷，以改进风险分析。",
+        "sentiment": "positive",
+        "novelty": "new"
+      },
+      {
+        "subject": "Diogo Silva, João Teixeira, Bruno Lima",
+        "content": "保险申请流程通常依赖冗长、标准化的问卷，难以捕捉个体差异，且保险公司必须盲目信任用户回答，增加了欺诈风险。",
+        "sentiment": "negative",
+        "novelty": "established"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-584d8cf5263c",
+    "title": "Optimizing RAG Rerankers with LLM Feedback via Reinforcement Learning",
+    "claims_count": 1,
+    "claims": [
+      {
+        "subject": "Yuhang Wu, Xiangqing Shen, Fanfan Wang, Cangqi Zhou, Zhen Wu 等人",
+        "content": "当前的reranking模型通常在静态的人工标注相关性标签上进行优化，与下游生成过程脱节，导致信息检索指标认为主题相关的文档，往往无法为LLM生成精确答案提供实际效用。",
+        "sentiment": "neutral",
+        "novelty": "evolving"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-7a28d100a33c",
+    "title": "Retrieval-Augmented Question Answering over Scientific Literature for the Electron-Ion Collider",
+    "claims_count": 1,
+    "claims": [
+      {
+        "subject": "Tina. J. Jat, T. Ghosh, Karthik Suresh",
+        "content": "一个受RAG启发的问答应用，该应用包含一个基于电子-离子对撞机相关arXiv文章索引的内部数据库，并集成了一个开源的LLaMA模型。",
+        "sentiment": "positive",
+        "novelty": "new"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-5b871f12af55",
+    "title": "Context Engineering: From Prompts to Corporate Multi-Agent Architecture",
+    "claims_count": 1,
+    "claims": [
+      {
+        "subject": "Vera V. Vishnyakova",
+        "content": "上下文工程作为一个独立的学科，关注于设计、构建和管理AI代理进行决策的整个信息环境。",
+        "sentiment": "neutral",
+        "novelty": "new"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-130f1745cced",
+    "title": "Agent Skill Framework: Perspectives on the Potential of Small Language Models in Industrial Environments",
+    "claims_count": 1,
+    "claims": [
+      {
+        "subject": "Yangjie Xu, Lujun Li, Lama Sleem, Niccolo Gentile, Yewei Song 等人",
+        "content": "旨在确定Agent Skill范式是否为小型语言模型带来类似的益处，这对于工业场景中持续依赖专有模型存在成本或延迟问题的情况很重要。",
+        "sentiment": "neutral",
+        "novelty": "evolving"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-dc5865cb8877",
+    "title": "From Prompt-Response to Goal-Directed Systems: The Evolution of Agentic AI Software Architecture",
+    "claims_count": 1,
+    "claims": [
+      {
+        "subject": "Mamdouh Alenezi",
+        "content": "智能代理的基础理论（包括反应式、审慎式和BDI模型）与当代以LLM为中心的方法（如工具调用、记忆增强推理和多智能体协调）联系起来，以审视从无状态、提示驱动的生成模型向能够自主感知、规划、行动和通过迭代控制循环适应的目标导向系统的架构转变。",
+        "sentiment": "neutral",
+        "novelty": "evolving"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-b4fbe199c1c5",
+    "title": "PowerDAG: Reliable Agentic AI System for Automating Distribution Grid Analysis",
+    "claims_count": 1,
+    "claims": [
+      {
+        "subject": "Emmanuel O. Badmus, Amritanshu Pandey",
+        "content": "PowerDAG，一个用于自动化复杂配电网分析的智能AI系统，并通过引入自适应检索和即时监督两种创新主动机制，以解决最先进的智能系统在自动化复杂工程工作流中面临的可靠性挑战。",
+        "sentiment": "positive",
+        "novelty": "new"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-f050c387d727",
+    "title": "GraphSeek: Next-Generation Graph Analytics with LLMs",
+    "claims_count": 1,
+    "claims": [
+      {
+        "subject": "Maciej Besta, Łukasz Jarmocik, Orest Hrycyna, Shachar Klaiman, Konrad Mączka 等人",
+        "content": "用于对工业规模属性图进行复杂的多查询分析，其核心思想是用一个中间表示层来替代直接生成易出错的图查询，该表示层将自然语言意图映射到可执行的图操作。",
+        "sentiment": "positive",
+        "novelty": "new"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-3786e918a342",
+    "title": "Grandes Modelos de Linguagem Multimodais (MLLMs): Da Teoria à Prática",
+    "claims_count": 1,
+    "claims": [
+      {
+        "subject": "Neemias da Silva, Júlio C. W. Scholz, John Harrison, Marina Borges, Paulo Ávila 等人",
+        "content": "使用LangChain和LangGraph构建多模态管道的实用技术。",
+        "sentiment": "neutral",
+        "novelty": "established"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-5ca0cc315f1d",
+    "title": "Pancake: Hierarchical Memory System for Multi-Agent LLM Serving",
+    "claims_count": 1,
+    "claims": [
+      {
+        "subject": "Zhengding Hu, Zaifeng Pan, Prabhleen Kaur, Vibha Murthy, Zhongkai Yu 等人",
+        "content": "Pancake，一个多层级智能体记忆系统，它统一了三个关键技术：用于单个智能体的多级索引缓存、跨多个智能体的协调索引管理以及GPU-CPU协作索引构建。",
+        "sentiment": "positive",
+        "novelty": "new"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-d451d9164253",
+    "title": "An Empirical Study of Bugs in Modern LLM Agent Frameworks",
+    "claims_count": 1,
+    "claims": [
+      {
+        "subject": "Xinxue Zhu, Jiacong Wu, Xiaoyu Zhang, Tianlin Li, Yanzhou Mu 等人",
+        "content": "来自CrewAI和LangChain的998个错误报告进行了实证研究，构建了一个包含15个根本原因和7个可观察症状的分类法，以解决现有工作主要关注智能体层面故障而忽视框架层面错误的研究空白。",
+        "sentiment": "neutral",
+        "novelty": "new"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-470faaa757da",
+    "title": "Still Fresh? Evaluating Temporal Drift in Retrieval Benchmarks",
+    "claims_count": 1,
+    "claims": [
+      {
+        "subject": "Nathan Kuissi, Suraj Subrahmanyan, Nandan Thakur, Jimmy Lin",
+        "content": "temporal corpus drift affects FreshStack retrieval benchmark in technical domains",
+        "sentiment": "neutral",
+        "novelty": "new"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-ca8ca595fa64",
+    "title": "From Storage to Steering: Memory Control Flow Attacks on LLM Agents",
+    "claims_count": 1,
+    "claims": [
+      {
+        "subject": "Zhenlin Xu, Xiaogang Zhu, Yu Yao, Minhui Xue, Yiliao Song",
+        "content": "Memory Control Flow Attacks (MCFA) can force unintended tool usage in LLM agents via memory retrieval",
+        "sentiment": "negative",
+        "novelty": "new"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-f2c83982ec44",
+    "title": "PARD-SSM: Probabilistic Cyber-Attack Regime Detection via Variational Switching State-Space Models",
+    "claims_count": 1,
+    "claims": [
+      {
+        "subject": "Prakul Sunil Hiremath, PeerAhammad M Bagawan, Sahil Bhekane",
+        "content": "PARD-SSM uses Variational Switching State-Space Models for probabilistic cyber-attack regime detection",
+        "sentiment": "neutral",
+        "novelty": "new"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-e11e8cfbfe55",
+    "title": "Robust Correlation-Induced Localization Under Time-Reversal Symmetry Breaking",
+    "claims_count": 1,
+    "claims": [
+      {
+        "subject": "Bikram Pain, Sthitadhi Roy, Jens H. Bardarson, Ivan M. Khaymovich",
+        "content": "correlation-induced algebraic localization is robust to finite time-reversal-symmetry-breaking, establishing a localization-delocalization transition",
+        "sentiment": "neutral",
+        "novelty": "new"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-7f8232bfefa6",
+    "title": "Magneto-Active Environments in Pulsar Binaries with the MeerKAT Telescope: I. Pulsar sample and their basic properties",
+    "claims_count": 1,
+    "claims": [
+      {
+        "subject": "Jaikhomba Singha, Dongzi Li, Marisa Geyer, Maciej Serylak, Federico Abbate et al.",
+        "content": "MeerKAT observations of three pulsar binaries help study plasma in magneto-ionic environments",
+        "sentiment": "neutral",
+        "novelty": "evolving"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-357d6f9283e1",
+    "title": "A Positivity-Preserving Relaxation Algorithm",
+    "claims_count": 1,
+    "claims": [
+      {
+        "subject": "Thomas Izgin, Hendrik Ranocha, Chi-Wang Shu",
+        "content": "Patankar-type methods with relaxation procedures to ensure positivity preservation and correct dissipation/conservation",
+        "sentiment": "positive",
+        "novelty": "new"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-2b885650fc25",
+    "title": "Detecting Symmetry-Resolved Entanglement: A Quantum Monte Carlo Approach",
+    "claims_count": 1,
+    "claims": [
+      {
+        "subject": "Kuangjie Chen, Weizhen Jia, Xiaopeng Li, René Meyer, Jiarui Zhao",
+        "content": "quantum Monte Carlo approach for computing symmetry-resolved Rényi entropies in large-scale interacting systems",
+        "sentiment": "neutral",
+        "novelty": "new"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-a619ac970e1e",
+    "title": "A proposal for the safety and controllability requirements that SRM systems should meet",
+    "claims_count": 1,
+    "claims": [
+      {
+        "subject": "E. Waxman, A. Spector, Y. Lederer, Y. Segev, T. Kislev et al.",
+        "content": "initial proposal for safety and controllability requirements that Solar Radiation Modification (SRM) systems should meet",
+        "sentiment": "neutral",
+        "novelty": "new"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-a4db28c30747",
+    "title": "Beyond Referring Expressions: Scenario Comprehension Visual Grounding",
+    "claims_count": 1,
+    "claims": [
+      {
+        "subject": "Ruozhen He, Nisarg A. Shah, Qihua Dong, Zilin Xiao, Jaywon Koo et al.",
+        "content": "Referring Scenario Comprehension (RSC) benchmark for scenario-based visual grounding beyond literal referring expressions",
+        "sentiment": "neutral",
+        "novelty": "new"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-164575e7267f",
+    "title": "Grounded Token Initialization for New Vocabulary in LMs for Generative Recommendation",
+    "claims_count": 1,
+    "claims": [
+      {
+        "subject": "Daiwei Chen, Zhoutong Fu, Chengming Jiang, Haichao Zhang, Ran Zhou et al.",
+        "content": "systematic analysis showing mean initialization collapses new vocabulary tokens into degenerate subspace",
+        "sentiment": "negative",
+        "novelty": "new"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-5d9b9e3adfcc",
+    "title": "Loop-level surrogate modeling of dopant-distribution effects in Ba(Zr,Ti)O$_3$",
+    "claims_count": 1,
+    "claims": [
+      {
+        "subject": "Heiko Röthl, Elke Kraker, Julien Magnien, Manfred Mücke, Florian Mayer",
+        "content": "一种加速材料设计的工作流程，将受控的掺杂剂分布与全场驱动的响应联系起来，以研究BZT中超出平均浓度的掺杂剂空间分布影响。",
+        "sentiment": "neutral",
+        "novelty": "new"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-0952183d3980",
+    "title": "ReVAR: A Data-Driven Algorithm for Generating Aero-Optic Phase Screens",
+    "claims_count": 1,
+    "claims": [
+      {
+        "subject": "Jeffrey W. Utley, Gregery T. Buzzard, Charles A. Bouman, Matthew R. Kemnetz",
+        "content": "一种名为ReVAR的数据驱动算法，用于生成气动光学相位屏，以克服实验、计算流体动力学和简单相位屏算法在获取真实气动光学数据时成本高、计算量大、数量有限和/或不准确等缺点。",
+        "sentiment": "neutral",
+        "novelty": "new"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-79a7c2d8b63f",
+    "title": "Steerable Visual Representations",
+    "claims_count": 1,
+    "claims": [
+      {
+        "subject": "Jona Ruthardt, Manu Gaur, Deva Ramanan, Makarand Tapaswi, Yuki M. Asano",
+        "content": "像DINOv2和MAE这样的预训练视觉变换器（ViTs）的通用图像特征倾向于关注图像中最显著的视觉线索，无法引导它们关注不太突出的感兴趣概念；而多模态大语言模型（MLLMs）虽然可以通过文本提示引导，但其表征往往以语言为中心，并失去了视觉保真度。",
+        "sentiment": "neutral",
+        "novelty": "evolving"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-0f789904a99a",
+    "title": "Generative World Renderer",
+    "claims_count": 1,
+    "claims": [
+      {
+        "subject": "Zheng-Hui Huang, Zhixiang Wang, Jiaming Tan, Ruihan Yu, Yidan Zhang 等",
+        "content": "一个从视觉复杂的AAA游戏中策划的大规模动态数据集，并使用一种新颖的双屏拼接捕获方法，提取了4M连续帧的同步RGB和五个G-buffer通道，以弥合生成式逆向和正向渲染与真实世界场景之间的领域差距。",
+        "sentiment": "positive",
+        "novelty": "new"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-4abdd7328f9c",
+    "title": "EventHub: Data Factory for Generalizable Event-Based Stereo Networks without Active Sensors",
+    "claims_count": 1,
+    "claims": [
+      {
+        "subject": "Luca Bartolomei, Fabio Tosi, Matteo Poggi, Stefano Mattoccia, Guillermo Gallego",
+        "content": "一个名为EventHub的新框架，用于在无需来自昂贵主动传感器的地面实况标注的情况下训练深度事件立体网络，而是依赖标准彩色图像来生成代理标注和代理事件。",
+        "sentiment": "neutral",
+        "novelty": "new"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-6fc9549a21ba",
+    "title": "Hot Rocks Survey V: Secondary Eclipse Photometry of GJ 3473 b with JWST/MIRI",
+    "claims_count": 1,
+    "claims": [
+      {
+        "subject": "Måns Holmberg, Hannah Diamond-Lowe, João M. Mendonça, Daniel Kitzmann, Néstor Espinoza 等",
+        "content": "首次使用JWST/MIRI F1500W光度测量法对岩石系外行星GJ 3473 b进行的二次食观测，并自信地在平均深度为1...（此处内容不完整，但基于摘要，其核心是报告了首次观测结果）",
+        "sentiment": "neutral",
+        "novelty": "new"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-b4d9df51f0ae",
+    "title": "Modulate-and-Map: Crossmodal Feature Mapping with Cross-View Modulation for 3D Anomaly Detection",
+    "claims_count": 1,
+    "claims": [
+      {
+        "subject": "Alex Costanzino, Pierluigi Zama Ramirez, Giuseppe Lisanti, Luigi Di Stefano",
+        "content": "一个名为ModMap的原生多视图多模态框架，用于3D异常检测和分割，该框架从跨模态特征映射范式中汲取灵感，学习跨模态和视图映射特征，同时通过特征调制显式建模视图依赖关系。",
+        "sentiment": "neutral",
+        "novelty": "new"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-2e5cd367e3c6",
+    "title": "Best-Arm Identification with Noisy Actuation",
+    "claims_count": 1,
+    "claims": [
+      {
+        "subject": "Merve Karakas, Osama Hanna, Lin F. Yang, Christina Fragouli",
+        "content": "当臂命令通过离散无记忆信道从中央学习器传送到分布式代理时，如何识别多臂赌博机（MAB）实例中的最佳臂，并根据代理能力提供通信方案及其分析。",
+        "sentiment": "neutral",
+        "novelty": "new"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-125a316710bb",
+    "title": "Deep Neural Network Based Roadwork Detection for Autonomous Driving",
+    "claims_count": 1,
+    "claims": [
+      {
+        "subject": "Sebastian Wullrich, Nicolai Steinke, Daniel Goehring",
+        "content": "一个实时系统，通过将YOLO神经网络与LiDAR数据相结合来检测和定位道路施工区域，该系统在行驶时识别单个道路施工物体，将其合并为连贯的施工现场，并在世界坐标中记录其轮廓。",
+        "sentiment": "neutral",
+        "novelty": "new"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-ad4379467c12",
+    "title": "Batched Contextual Reinforcement: A Task-Scaling Law for Efficient Reasoning",
+    "claims_count": 1,
+    "claims": [
+      {
+        "subject": "Bangji Yang, Hongbo Ma, Jiajun Fan, Ge Liu",
+        "content": "一种名为批量上下文强化的简约、单阶段训练范式，通过简单的结构修改解锁高效推理，以解决采用思维链推理的大语言模型存在的过度消耗令牌、推高推理成本的问题。",
+        "sentiment": "positive",
+        "novelty": "new"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-9faa3f2d4c6a",
+    "title": "SKILL0: In-Context Agentic Reinforcement Learning for Skill Internalization",
+    "claims_count": 1,
+    "claims": [
+      {
+        "subject": "Zhengxi Lu, Zhiyuan Yao, Jinyang Wu, Chengcheng Han, Qi Gu 等人",
+        "content": "推理时技能增强存在根本性限制：检索噪声会引入无关指导，注入的技能内容会带来大量令牌开销，且模型从未真正掌握其仅遵循的知识。他们探讨技能是否可以被内化到模型参数中。",
+        "sentiment": "neutral",
+        "novelty": "new"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-7ed135835fbf",
+    "title": "The Self Driving Portfolio: Agentic Architecture for Institutional Asset Management",
+    "claims_count": 1,
+    "claims": [
+      {
+        "subject": "Andrew Ang, Nazym Azimbayev, Andrey Kim",
+        "content": "智能体AI将投资者的角色从分析执行转变为监督。他们提出了一个智能体战略资产配置流程，其中约50个专业智能体生成资本市场假设，使用超过20种竞争方法构建投资组合，并相互批评和投票。",
+        "sentiment": "positive",
+        "novelty": "new"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-cea2d5d6d842",
+    "title": "Novel Memory Forgetting Techniques for Autonomous AI Agents: Balancing Relevance and Efficiency",
+    "claims_count": 1,
+    "claims": [
+      {
+        "subject": "Payal Fofadiya, Sunil Tiwari",
+        "content": "长程对话智能体需要持久记忆以进行连贯推理，但不受控制的积累会导致时间衰减和错误记忆传播。他们引入了一个自适应预算遗忘框架，通过相关性引导评分和有界优化来调节记忆。",
+        "sentiment": "neutral",
+        "novelty": "new"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-1801a135ab05",
+    "title": "TensorPool: A 3D-Stacked 8.4TFLOPS/4.3W Many-Core Domain-Specific Processor for AI-Native Radio Access Networks",
+    "claims_count": 1,
+    "claims": [
+      {
+        "subject": "Marco Bertuletti, Yichao Zhang, Diyou Shen, Alessandro Vanelli-Coralli, Frank K. Gürkaynak 等人",
+        "content": "即将在6G无线接入网络物理层集成AI将能在具有挑战性的传输场景中实现更高的服务质量。然而，深度优化的AI原生物理层模型相比传统基带具有更高的计算复杂度，对在现代物理层典型的亚毫秒级实时约束下的部署提出了挑战。",
+        "sentiment": "neutral",
+        "novelty": "new"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-ccf44f040052",
+    "title": "Taming the Exponential: A Fast Softmax Surrogate for Integer-Native Edge Inference",
+    "claims_count": 1,
+    "claims": [
+      {
+        "subject": "Dimitrios Danopoulos, Enrico Lupi, Michael Kagan, Maurizio Pierini",
+        "content": "Softmax可能成为Transformer模型多头注意力块中的计算瓶颈，特别是在低精度推理的小型模型中。他们建议使用头部校准的裁剪线性Softmax，这是一种指数Softmax函数的有界单调替代函数。",
+        "sentiment": "neutral",
+        "novelty": "new"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-fbed2414882c",
+    "title": "Flexibility allocation in random bipartite matching markets: exact matching rates and dominance regimes",
+    "claims_count": 1,
+    "claims": [
+      {
+        "subject": "Taha Ameen, Flore Sentenac, Sophie H. Yu",
+        "content": "在平衡二分匹配市场中，固定的灵活性预算应如何在市场两侧进行分配。他们通过一个稀疏二分随机块模型对兼容性进行建模，并推导出在任何灵活性分配下渐近匹配率的精确变分公式。",
+        "sentiment": "neutral",
+        "novelty": "new"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-76b08c77afaa",
+    "title": "Stop Wandering: Efficient Vision-Language Navigation via Metacognitive Reasoning",
+    "claims_count": 1,
+    "claims": [
+      {
+        "subject": "Xueying Li, Feng Lyu, Hao Wu, Mingliu Liu, Jia-Nan Liu 等人",
+        "content": "现有的基于基础模型的免训练视觉语言导航方法依赖于贪婪的边界选择和被动的空间记忆，导致低效行为。他们认为这源于缺乏元认知能力，并提出了解决方案。",
+        "sentiment": "neutral",
+        "novelty": "new"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-4403f20e998d",
+    "title": "ActionParty: Multi-Subject Action Binding in Generative Video Games",
+    "claims_count": 1,
+    "claims": [
+      {
+        "subject": "Alexander Pondaven, Ziyi Wu, Igor Gilitschenski, Philip Torr, Sergey Tulyakov 等人",
+        "content": "现有的视频扩散模型主要局限于单智能体设置，无法同时控制场景中的多个智能体。他们解决了现有视频扩散模型中动作绑定的一个基本问题，即模型难以将特定动作与其对应的主体关联起来，并为此提出了ActionParty。",
+        "sentiment": "neutral",
+        "novelty": "new"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-979b20ed63eb",
+    "title": "Model-Based Reinforcement Learning for Control under Time-Varying Dynamics",
+    "claims_count": 1,
+    "claims": [
+      {
+        "subject": "Klemens Iten, Bruce Lee, Chenhao Li, Lenart Treven, Andreas Krause 等人",
+        "content": "基于学习的控制方法通常假设系统动态是平稳的，这一假设在现实世界的系统中常因漂移、磨损或运行条件变化而被违反。他们研究了时变动态下的强化学习控制问题。",
+        "sentiment": "neutral",
+        "novelty": "new"
+      }
+    ]
+  },
+  {
+    "doc_id": "arxiv-3e8f8284336a",
+    "title": "De Jure: Iterative LLM Self-Refinement for Structured Extraction of Regulatory Rules",
+    "claims_count": 1,
+    "claims": [
+      {
+        "subject": "Keerat Guliani, Deepkamal Gill, David Landsman, Nima Eshraghi, Krishna Kumar 等人",
+        "content": "将密集、层次结构化的法律文本转换为机器可读规则仍然是一个成本高昂、依赖专家的过程。他们提出了De Jure，一个完全自动化、领域无关的流程，用于从原始文档中提取结构化监管规则，无需人工标注、领域特定提示或标注的黄金数据。",
+        "sentiment": "positive",
+        "novelty": "new"
+      }
+    ]
+  }
+]

@@ -491,6 +491,62 @@ def run_db_query(args):
             print(f"Error: {e}")
 
 
+def run_serve(args):
+    """Start FastAPI + SSE web UI (uvicorn)."""
+    import uvicorn
+
+    host = getattr(args, "host", "127.0.0.1")
+    port = getattr(args, "port", 8000)
+    reload = getattr(args, "reload", False)
+    print(f"AFI Web UI: http://{host}:{port}/")
+    print("API docs: http://{0}:{1}/docs".format(host, port))
+    uvicorn.run(
+        "api.server:app",
+        host=host,
+        port=port,
+        reload=reload,
+    )
+
+
+def run_agent(args):
+    """Research Agent — ReAct loop with tools over Twitter pipeline data in PostgreSQL."""
+    from storage import init_db
+    from agent.research_agent import ResearchAgent
+
+    try:
+        init_db()
+    except Exception as e:
+        print(f"数据库初始化失败: {e}")
+        return
+
+    agent = ResearchAgent()
+
+    if getattr(args, "interactive", False):
+        print("AFI Research Agent（交互模式）。输入 quit / exit / q 退出。")
+        print("=" * 60)
+        while True:
+            try:
+                line = input("\n你: ").strip()
+            except (EOFError, KeyboardInterrupt):
+                print()
+                break
+            if not line or line.lower() in ("quit", "exit", "q"):
+                break
+            print("\n助手:\n")
+            print(agent.run(line, verbose=True))
+        return
+
+    question = " ".join(getattr(args, "question", None) or []).strip()
+    if not question:
+        print("用法: python run.py agent \"你的问题\"")
+        print("     python run.py agent -i   # 交互模式")
+        return
+
+    print(f"AFI Research Agent - {datetime.now().strftime('%Y-%m-%d %H:%M')}")
+    print("=" * 60)
+    print(agent.run(question, verbose=True))
+
+
 def main():
     parser = argparse.ArgumentParser(description="Agent Frontier Intelligence")
     subparsers = parser.add_subparsers(dest="command", help="Commands")
@@ -533,6 +589,44 @@ def main():
     query_parser.add_argument("--limit", type=int, default=20,
                             help="Maximum results to return (default 20)")
 
+    # agent — Research Agent (Twitter intel DB + ReAct)
+    agent_parser = subparsers.add_parser(
+        "agent",
+        help="Research Agent: answer questions using stored Twitter intelligence (tools + LLM)",
+    )
+    agent_parser.add_argument(
+        "question",
+        nargs="*",
+        help="Natural-language question (e.g. MCP 最近有什么动态)",
+    )
+    agent_parser.add_argument(
+        "-i", "--interactive",
+        action="store_true",
+        help="Interactive multi-turn session",
+    )
+
+    # serve — FastAPI + web UI
+    serve_parser = subparsers.add_parser(
+        "serve",
+        help="Start web server (FastAPI + SSE agent UI at http://127.0.0.1:8000/)",
+    )
+    serve_parser.add_argument(
+        "--host",
+        default="127.0.0.1",
+        help="Bind host (default 127.0.0.1)",
+    )
+    serve_parser.add_argument(
+        "--port",
+        type=int,
+        default=8000,
+        help="Port (default 8000)",
+    )
+    serve_parser.add_argument(
+        "--reload",
+        action="store_true",
+        help="Enable auto-reload (dev)",
+    )
+
     # clean-github subcommand
     clean_parser = subparsers.add_parser("clean-github", help="Remove all GitHub data from DB")
     clean_parser.add_argument("--confirm", action="store_true",
@@ -554,6 +648,10 @@ def main():
         run_analyze(args)
     elif args.command == "query":
         run_db_query(args)
+    elif args.command == "agent":
+        run_agent(args)
+    elif args.command == "serve":
+        run_serve(args)
     elif args.command == "clean-github":
         run_clean_github(args)
     else:

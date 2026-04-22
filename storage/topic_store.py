@@ -114,6 +114,45 @@ class TopicStore:
             release_db(conn)
 
     @staticmethod
+    def search_by_name(keyword: str, limit: int = 10) -> List[dict]:
+        """
+        Fuzzy search weekly topics by name across weeks.
+
+        Args:
+            keyword: ILIKE on topic column
+            limit: Max rows
+
+        Returns:
+            List of topic dicts with week_id, topic, signal_score, claims_count, created_at
+        """
+        conn = get_db()
+        try:
+            pattern = f"%{keyword}%"
+            sql = """
+            SELECT week_id, topic, signal_score, claims_count, created_at
+            FROM weekly_topics
+            WHERE topic ILIKE %s
+            ORDER BY week_id DESC, signal_score DESC
+            LIMIT %s
+            """
+            with conn.cursor() as cur:
+                cur.execute(sql, (pattern, limit))
+                rows = cur.fetchall()
+
+            return [
+                {
+                    "week_id": row[0],
+                    "topic": row[1],
+                    "signal_score": float(row[2]) if row[2] else 0.0,
+                    "claims_count": row[3] or 0,
+                    "created_at": row[4],
+                }
+                for row in rows
+            ]
+        finally:
+            release_db(conn)
+
+    @staticmethod
     def load_week(week_id: str) -> List[dict]:
         """
         Load all topics for a specific week.

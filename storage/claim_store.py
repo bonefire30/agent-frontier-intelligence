@@ -225,6 +225,66 @@ class ClaimStore:
             release_db(conn)
 
     @staticmethod
+    def search_advanced(
+        keyword: str,
+        days: int = 14,
+        novelty: Optional[str] = None,
+        limit: int = 20,
+    ) -> List[dict]:
+        """
+        Fine-grained claim search: keyword + time window + optional novelty filter.
+        LEFT JOIN intelligence_documents for source_url and doc signal score.
+
+        Args:
+            keyword: ILIKE pattern on content and subject
+            days: Only claims created within the last N days
+            novelty: Optional filter: new | evolving | established
+            limit: Max rows
+
+        Returns:
+            List of claim dicts with extra keys: source_url, doc_signal
+        """
+        conn = get_db()
+        try:
+            pattern = f"%{keyword}%"
+            sql = """
+            SELECT c.claim_id, c.doc_id, c.subject, c.predicate, c.content,
+                   c.sentiment, c.novelty, c.created_at,
+                   d.source_url, d.signal_score AS doc_signal
+            FROM claims c
+            LEFT JOIN intelligence_documents d ON c.doc_id = d.doc_id
+            WHERE (c.content ILIKE %s OR c.subject ILIKE %s)
+              AND c.created_at >= (NOW() - (%s::integer * INTERVAL '1 day'))
+            """
+            params: List = [pattern, pattern, days]
+            if novelty:
+                sql += " AND c.novelty = %s"
+                params.append(novelty)
+            sql += " ORDER BY c.created_at DESC LIMIT %s"
+            params.append(limit)
+            with conn.cursor() as cur:
+                cur.execute(sql, tuple(params))
+                rows = cur.fetchall()
+
+            return [
+                {
+                    "claim_id": row[0],
+                    "doc_id": row[1],
+                    "subject": row[2],
+                    "predicate": row[3],
+                    "content": row[4],
+                    "sentiment": row[5],
+                    "novelty": row[6],
+                    "created_at": row[7],
+                    "source_url": row[8] or "",
+                    "doc_signal": float(row[9]) if row[9] is not None else 0.0,
+                }
+                for row in rows
+            ]
+        finally:
+            release_db(conn)
+
+    @staticmethod
     def count() -> int:
         """Return total claim count."""
         conn = get_db()

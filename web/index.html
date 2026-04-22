@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AFI Research Agent</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --panel: #1a2332;
+      --border: #2d3a4d;
+      --text: #e7edf5;
+      --muted: #8b9cb3;
+      --accent: #3b82f6;
+      --thinking: #1e3a5f;
+      --tool: #1a3d2e;
+      --obs: #252530;
+      --answer: #1c2530;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+    header {
+      padding: 1rem 1.25rem;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    header h1 { margin: 0; font-size: 1.15rem; font-weight: 600; }
+    .tabs { display: flex; gap: 0.5rem; }
+    .tabs button {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 0.4rem 0.85rem;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.9rem;
+    }
+    .tabs button.active {
+      color: var(--text);
+      border-color: var(--accent);
+      background: #1e2a3d;
+    }
+    main { max-width: 960px; margin: 0 auto; padding: 1rem 1.25rem 2rem; }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .input-row {
+      display: flex;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      flex-wrap: wrap;
+    }
+    .input-row textarea {
+      flex: 1;
+      min-width: 200px;
+      min-height: 72px;
+      padding: 0.65rem 0.85rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text);
+      font-size: 0.95rem;
+      resize: vertical;
+    }
+    .input-row button {
+      padding: 0.5rem 1rem;
+      border-radius: 8px;
+      border: none;
+      cursor: pointer;
+      font-weight: 500;
+    }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-secondary { background: var(--panel); color: var(--text); border: 1px solid var(--border); }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+    #reactLog {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--panel);
+      padding: 0.75rem;
+      min-height: 200px;
+      max-height: 55vh;
+      overflow-y: auto;
+      margin-bottom: 1rem;
+    }
+    .step-block { margin-bottom: 1rem; animation: fadeIn 0.25s ease; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+    .step-label { font-size: 0.75rem; color: var(--muted); margin-bottom: 0.35rem; }
+    .thinking {
+      background: var(--thinking);
+      border-left: 3px solid #60a5fa;
+      padding: 0.6rem 0.85rem;
+      border-radius: 0 8px 8px 0;
+      font-style: italic;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .tool-call {
+      background: var(--tool);
+      border-left: 3px solid #34d399;
+      padding: 0.6rem 0.85rem;
+      border-radius: 0 8px 8px 0;
+      font-family: ui-monospace, monospace;
+      font-size: 0.85rem;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    .observation {
+      background: var(--obs);
+      border: 1px solid var(--border);
+      padding: 0.6rem 0.85rem;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 240px;
+      overflow-y: auto;
+    }
+    .observation.collapsed { max-height: 120px; overflow: hidden; position: relative; }
+    .toggle-obs { margin-top: 0.35rem; font-size: 0.8rem; color: var(--accent); cursor: pointer; background: none; border: none; padding: 0; }
+    #finalAnswer {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--answer);
+      padding: 1rem;
+      font-size: 1rem;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    #finalAnswer:empty::before { content: "最终回答将显示在这里"; color: var(--muted); }
+    .stats { margin-top: 0.75rem; font-size: 0.85rem; color: var(--muted); }
+    .error-box { color: #f87171; padding: 0.5rem; }
+    #weeklyContent, #topicsContent {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1rem;
+      font-size: 0.9rem;
+      max-height: 70vh;
+      overflow: auto;
+      white-space: pre-wrap;
+    }
+    .loading { color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>AFI Research Agent</h1>
+    <nav class="tabs">
+      <button type="button" class="tab active" data-panel="agent">对话</button>
+      <button type="button" class="tab" data-panel="weekly">周报</button>
+      <button type="button" class="tab" data-panel="topics">主题</button>
+    </nav>
+  </header>
+  <main>
+    <section id="panel-agent" class="panel active">
+      <div class="input-row">
+        <textarea id="question" placeholder="例如：MCP 协议最近有什么动态？"></textarea>
+        <div style="display:flex; flex-direction:column; gap:0.5rem;">
+          <button type="button" class="btn-primary" id="sendBtn">发送</button>
+          <button type="button" class="btn-secondary" id="clearBtn">清空</button>
+        </div>
+      </div>
+      <div id="reactLog" aria-live="polite"></div>
+      <h3 style="margin:0 0 0.5rem; font-size:0.95rem; color:var(--muted);">最终回答</h3>
+      <div id="finalAnswer"></div>
+      <div class="stats" id="stats"></div>
+    </section>
+    <section id="panel-weekly" class="panel">
+      <p class="loading" id="weeklyLoading">加载中…</p>
+      <div id="weeklyContent" hidden></div>
+    </section>
+    <section id="panel-topics" class="panel">
+      <p class="loading" id="topicsLoading">加载中…</p>
+      <div id="topicsContent" hidden></div>
+    </section>
+  </main>
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    document.querySelectorAll(".tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        $("panel-" + btn.dataset.panel).classList.add("active");
+        if (btn.dataset.panel === "weekly") loadWeekly();
+        if (btn.dataset.panel === "topics") loadTopics();
+      });
+    });
+
+    function parseSSE(buffer) {
+      const events = [];
+      const blocks = buffer.split("\n\n");
+      const rest = blocks.pop() ?? "";
+      for (const block of blocks) {
+        if (!block.trim()) continue;
+        let eventName = "message";
+        let dataLine = "";
+        for (const line of block.split("\n")) {
+          if (line.startsWith("event:")) eventName = line.slice(6).trim();
+          else if (line.startsWith("data:")) dataLine += line.slice(5).trim();
+        }
+        if (dataLine) {
+          try {
+            events.push({ event: eventName, data: JSON.parse(dataLine) });
+          } catch (e) {
+            events.push({ event: eventName, data: { raw: dataLine } });
+          }
+        }
+      }
+      return { events, rest };
+    }
+
+    function appendThinking(step, content) {
+      const div = document.createElement("div");
+      div.className = "step-block";
+      div.innerHTML =
+        '<div class="step-label">Step ' + step + ' · 思考</div><div class="thinking"></div>';
+      div.querySelector(".thinking").textContent = content;
+      $("reactLog").appendChild(div);
+    }
+
+    function appendToolCall(step, tool, args) {
+      const div = document.createElement("div");
+      div.className = "step-block";
+      const argStr =
+        typeof args === "object" && args !== null
+          ? JSON.stringify(args, null, 0)
+          : String(args);
+      div.innerHTML =
+        '<div class="step-label">Step ' +
+        step +
+        ' · 工具调用</div><div class="tool-call">' +
+        escapeHtml(tool) +
+        "(" +
+        escapeHtml(argStr) +
+        ")</div>";
+      $("reactLog").appendChild(div);
+    }
+
+    function appendObservation(step, tool, content) {
+      const wrap = document.createElement("div");
+      wrap.className = "step-block";
+      wrap.innerHTML =
+        '<div class="step-label">Step ' +
+        step +
+        " · 观察 · " +
+        escapeHtml(tool) +
+        '</div><div class="observation collapsed"></div><button type="button" class="toggle-obs">展开全部</button>';
+      const obsEl = wrap.querySelector(".observation");
+      obsEl.textContent = content;
+      const btn = wrap.querySelector(".toggle-obs");
+      btn.addEventListener("click", () => {
+        obsEl.classList.toggle("collapsed");
+        btn.textContent = obsEl.classList.contains("collapsed") ? "展开全部" : "收起";
+      });
+      $("reactLog").appendChild(wrap);
+    }
+
+    function escapeHtml(s) {
+      const d = document.createElement("div");
+      d.textContent = s;
+      return d.innerHTML;
+    }
+
+    let sseBuffer = "";
+
+    async function runAgent() {
+      const q = $("question").value.trim();
+      if (!q) return;
+      $("reactLog").innerHTML = "";
+      $("finalAnswer").textContent = "";
+      $("stats").textContent = "";
+      $("sendBtn").disabled = true;
+      sseBuffer = "";
+
+      try {
+        const res = await fetch("/api/agent/stream", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ question: q }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          $("reactLog").innerHTML =
+            '<div class="error-box">HTTP ' + res.status + " " + (err.detail || "") + "</div>";
+          return;
+        }
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          sseBuffer += decoder.decode(value, { stream: true });
+          const { events, rest } = parseSSE(sseBuffer);
+          sseBuffer = rest;
+          for (const ev of events) {
+            const d = ev.data;
+            if (!d || typeof d !== "object") continue;
+            switch (d.type) {
+              case "thinking":
+                appendThinking(d.step, d.content || "");
+                break;
+              case "tool_call":
+                appendToolCall(d.step, d.tool, d.args);
+                break;
+              case "observation":
+                appendObservation(d.step, d.tool, d.content || "");
+                break;
+              case "answer":
+                $("finalAnswer").textContent = d.content || "";
+                break;
+              case "error":
+                $("reactLog").appendChild(
+                  Object.assign(document.createElement("div"), {
+                    className: "error-box",
+                    textContent: d.message || "错误",
+                  })
+                );
+                break;
+              case "done":
+                $("stats").textContent =
+                  "步数: " +
+                  (d.total_steps ?? "?") +
+                  " · 工具: " +
+                  (d.tools_used && d.tools_used.length ? d.tools_used.join(", ") : "无") +
+                  (d.error ? " · 错误: " + d.error : "");
+                break;
+              default:
+                break;
+            }
+          }
+          $("reactLog").scrollTop = $("reactLog").scrollHeight;
+        }
+        // flush incomplete trailing block
+        if (sseBuffer.trim()) {
+          const { events } = parseSSE(sseBuffer + "\n\n");
+          for (const ev of events) {
+            const d = ev.data;
+            if (d && d.type === "done") {
+              $("stats").textContent =
+                "步数: " +
+                (d.total_steps ?? "?") +
+                " · 工具: " +
+                (d.tools_used && d.tools_used.length ? d.tools_used.join(", ") : "无");
+            }
+          }
+        }
+      } catch (e) {
+        $("reactLog").innerHTML =
+          '<div class="error-box">请求失败: ' + escapeHtml(String(e)) + "</div>";
+      } finally {
+        $("sendBtn").disabled = false;
+      }
+    }
+
+    $("sendBtn").addEventListener("click", runAgent);
+    $("clearBtn").addEventListener("click", () => {
+      $("question").value = "";
+      $("reactLog").innerHTML = "";
+      $("finalAnswer").textContent = "";
+      $("stats").textContent = "";
+    });
+
+    async function loadWeekly() {
+      $("weeklyLoading").hidden = false;
+      $("weeklyContent").hidden = true;
+      try {
+        const r = await fetch("/api/weekly/latest");
+        const j = await r.json();
+        $("weeklyLoading").hidden = true;
+        $("weeklyContent").hidden = false;
+        if (!j.memo) {
+          $("weeklyContent").textContent = "暂无周报数据。";
+          return;
+        }
+        const m = j.memo;
+        $("weeklyContent").textContent =
+          "week_id: " +
+          (j.week_id || "") +
+          "\n\nsummary:\n" +
+          (m.summary || "") +
+          "\n\nmemo:\n" +
+          (m.memo_content || "").slice(0, 12000) +
+          (m.memo_content && m.memo_content.length > 12000 ? "\n...(truncated)" : "");
+      } catch (e) {
+        $("weeklyLoading").textContent = "加载失败: " + e;
+      }
+    }
+
+    async function loadTopics() {
+      $("topicsLoading").hidden = false;
+      $("topicsContent").hidden = true;
+      try {
+        const r = await fetch("/api/topics?limit=80");
+        const j = await r.json();
+        $("topicsLoading").hidden = true;
+        $("topicsContent").hidden = false;
+        if (!j.topics || !j.topics.length) {
+          $("topicsContent").textContent = "暂无主题数据。";
+          return;
+        }
+        $("topicsContent").textContent = j.topics
+          .map(
+            (t) =>
+              (t.week_id || "") +
+              " | " +
+              (t.topic || "") +
+              " | score=" +
+              (t.signal_score ?? "") +
+              " | claims=" +
+              (t.claims_count ?? "")
+          )
+          .join("\n");
+      } catch (e) {
+        $("topicsLoading").textContent = "加载失败: " + e;
+      }
+    }
+  </script>
+</body>
+</html>

@@ -97,6 +97,25 @@ python run.py query --topic "Claude MCP"
 python run.py query --person "Anthropic"
 ```
 
+### Research Agent（对话式检索）
+
+在已有 Twitter 情报入库的前提下，用 **ReAct + Function Calling** 回答自然语言问题（工具检索 claims / 原始推文 / 主题趋势 / 周报）：
+
+```bash
+python run.py agent "MCP 协议最近有什么动态？"
+python run.py agent -i   # 交互模式
+```
+
+### Web UI（SSE 流式 ReAct 过程）
+
+启动 FastAPI，浏览器中实时展示每一步「思考 → 工具调用 → 观察」与最终回答：
+
+```bash
+pip install fastapi "uvicorn[standard]"
+python run.py serve
+# 打开 http://127.0.0.1:8000/  （API 文档: /docs）
+```
+
 ---
 
 ## 项目结构
@@ -118,8 +137,17 @@ agent-frontier-intelligence/
 │   ├── doc_store.py         # 原始文档存储
 │   └── topic_store.py        # 主题状态存储
 ├── utils/
-│   └── llm_client.py        # 共享 LLM 客户端（重试 + backoff）
-└── run.py                # CLI 入口
+│   └── llm_client.py        # 共享 LLM 客户端（重试 + backoff + tool 调用）
+├── agent/
+│   ├── research_agent.py    # Research Agent（ReAct 循环）
+│   ├── streaming_agent.py   # SSE 流式事件（供 Web UI）
+│   └── tools.py             # 工具定义与执行（检索 DB）
+├── api/
+│   └── server.py            # FastAPI：/api/agent/stream、周报/主题 JSON、首页
+├── web/
+│   └── index.html           # 单页前端（零构建）
+├── requirements.txt         # Python 依赖
+└── run.py                # CLI 入口（含 serve）
 ```
 
 ---

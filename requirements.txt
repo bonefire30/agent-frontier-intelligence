@@ -1,0 +1,16 @@
+# AFI — Agent Frontier Intelligence
+# Python 3.10+
+
+# Core pipeline + storage
+psycopg2-binary>=2.9.9
+pandas>=2.0.0
+openai>=1.0.0
+requests>=2.31.0
+python-dotenv>=1.0.0
+
+# Web API + Research Agent UI (SSE)
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+
+# Dev / tests (optional)
+# pytest>=8.0.0

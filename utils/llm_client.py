@@ -2,10 +2,33 @@
 Shared LLM Client with retry and exponential backoff
 """
 
+import json
 import os
 import time
 import requests
-from typing import List
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional
+
+
+@dataclass
+class ToolCall:
+    """Single tool invocation from the model."""
+
+    id: str
+    name: str
+    arguments: Dict[str, Any]
+
+
+@dataclass
+class ChatWithToolsResult:
+    """Result of chat_with_tools: either assistant text or tool calls."""
+
+    content: Optional[str] = None
+    tool_calls: List[ToolCall] = field(default_factory=list)
+
+    @property
+    def has_tool_calls(self) -> bool:
+        return len(self.tool_calls) > 0
 
 
 class LLMClient:
@@ -94,6 +117,150 @@ class LLMClient:
                     break
 
         raise last_exception
+
+    def chat_with_tools(
+        self,
+        messages: list,
+        tools: list,
+        temperature: float = 0.3,
+        tool_choice: str = "auto",
+    ) -> ChatWithToolsResult:
+        """
+        Chat with optional function/tool calling (OpenAI-compatible).
+        DeepSeek uses the same format as OpenAI tools.
+
+        Args:
+            messages: Chat messages (may include tool results)
+            tools: List of tool definitions, each {"type": "function", "function": {...}}
+            temperature: Sampling temperature
+            tool_choice: "auto" | "none" | or forced tool object
+
+        Returns:
+            ChatWithToolsResult with either content or tool_calls (or both empty on error shape)
+        """
+        delay = self.initial_delay
+        last_exception = None
+
+        if not self.api_key:
+            raise ValueError(
+                f"LLM API key not set. "
+                f"Set {self.provider.upper()}_API_KEY environment variable."
+            )
+
+        for attempt in range(self.max_retries + 1):
+            try:
+                if self.provider == "deepseek":
+                    return self._call_deepseek_with_tools(
+                        messages, tools, temperature, tool_choice
+                    )
+                return self._call_openai_with_tools(
+                    messages, tools, temperature, tool_choice
+                )
+            except Exception as e:
+                last_exception = e
+                if not self._is_retryable(e):
+                    raise
+                if attempt < self.max_retries:
+                    time.sleep(delay)
+                    delay *= self.backoff_factor
+                else:
+                    break
+
+        raise last_exception
+
+    def _call_deepseek_with_tools(
+        self,
+        messages: list,
+        tools: list,
+        temperature: float,
+        tool_choice: str,
+    ) -> ChatWithToolsResult:
+        url = f"{self.base_url}/chat/completions"
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json",
+        }
+        data: Dict[str, Any] = {
+            "model": self.model,
+            "messages": messages,
+            "temperature": temperature,
+        }
+        if tools:
+            data["tools"] = tools
+            data["tool_choice"] = tool_choice
+
+        response = requests.post(url, headers=headers, json=data, timeout=(30, 120))
+
+        if response.status_code != 200:
+            raise Exception(f"API错误: {response.status_code} - {response.text}")
+
+        json_data = response.json()
+        if "choices" not in json_data or not json_data["choices"]:
+            raise ValueError("响应缺少choices字段")
+        choice = json_data["choices"][0]
+        msg = choice.get("message") or {}
+        finish_reason = choice.get("finish_reason") or ""
+
+        tool_calls_raw = msg.get("tool_calls") or []
+        parsed_calls: List[ToolCall] = []
+        for tc in tool_calls_raw:
+            fn = tc.get("function") or {}
+            name = fn.get("name") or ""
+            args_str = fn.get("arguments") or "{}"
+            try:
+                args = json.loads(args_str) if isinstance(args_str, str) else args_str
+            except json.JSONDecodeError:
+                args = {}
+            parsed_calls.append(
+                ToolCall(id=tc.get("id") or "", name=name, arguments=args if isinstance(args, dict) else {})
+            )
+
+        content = msg.get("content")
+        if content is None:
+            content = ""
+        # Some models return empty string when only tool_calls
+        return ChatWithToolsResult(
+            content=content if content else None,
+            tool_calls=parsed_calls,
+        )
+
+    def _call_openai_with_tools(
+        self,
+        messages: list,
+        tools: list,
+        temperature: float,
+        tool_choice: str,
+    ) -> ChatWithToolsResult:
+        from openai import OpenAI
+
+        client = OpenAI(api_key=self.api_key, base_url=self.base_url)
+        kwargs: Dict[str, Any] = {
+            "model": self.model,
+            "messages": messages,
+            "temperature": temperature,
+        }
+        if tools:
+            kwargs["tools"] = tools
+            kwargs["tool_choice"] = tool_choice
+
+        response = client.chat.completions.create(**kwargs)
+        msg = response.choices[0].message
+        parsed_calls: List[ToolCall] = []
+        if getattr(msg, "tool_calls", None):
+            for tc in msg.tool_calls:
+                fn = tc.function
+                try:
+                    args = json.loads(fn.arguments or "{}")
+                except json.JSONDecodeError:
+                    args = {}
+                parsed_calls.append(
+                    ToolCall(id=tc.id, name=fn.name, arguments=args)
+                )
+        content = msg.content
+        return ChatWithToolsResult(
+            content=content,
+            tool_calls=parsed_calls,
+        )
 
     def _is_retryable(self, error: Exception) -> bool:
         """
